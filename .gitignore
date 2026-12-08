@@ -1,0 +1,61 @@
+# Build artifacts
+build/
+build-*/
+cmake-build-*/
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+*.exe
+*.pdb
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+Testing/
+
+# Rust
+target/
+**/target/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+
+# Node / dashboard
+node_modules/
+dashboard/dist/
+dashboard/.vite/
+
+# Generated run output (large, reproducible)
+runs/
+out/
+*.ndjson
+!datasets/examples/*.ndjson
+*.pgm
+!datasets/examples/*.pgm
+*.png
+!docs/images/*.png
+
+# Local environment
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

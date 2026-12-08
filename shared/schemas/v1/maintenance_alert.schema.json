@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/maintenance_alert.schema.json",
+  "title": "Maintenance alert payload",
+  "description": "A FabPredict finding about a simulated equipment anomaly, with the evidence that produced it.",
+  "type": "object",
+  "required": ["alert_id", "severity", "detector", "signals", "explanation", "health_score"],
+  "properties": {
+    "alert_id": { "type": "string" },
+    "severity": {
+      "type": "string",
+      "enum": ["info", "warning", "critical"],
+      "description": "Derived from the detector score against configured thresholds."
+    },
+    "detector": {
+      "type": "string",
+      "enum": ["static_threshold", "rolling_zscore", "ewma_drift", "isolation_forest", "multivariate_residual"]
+    },
+    "score": { "type": "number", "description": "Detector-native score. Comparable only within one detector." },
+    "threshold": { "type": "number", "description": "Configured decision threshold the score was compared against." },
+    "signals": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": "number" },
+          "baseline": { "type": "number" },
+          "deviation_sigma": { "type": "number" },
+          "contribution": { "type": "number", "description": "Share of the detector score attributable to this signal, 0-1." }
+        },
+        "additionalProperties": false
+      },
+      "description": "The signals that drove the alert, so the finding can be audited rather than trusted."
+    },
+    "explanation": {
+      "type": "string",
+      "description": "Human-readable reason, generated from the signal evidence."
+    },
+    "health_score": {
+      "type": "number", "minimum": 0, "maximum": 100,
+      "description": "Composite equipment health index. A heuristic aggregate of detector scores, NOT a validated remaining-useful-life estimate."
+    },
+    "recommendation": { "type": "string" },
+    "detection_latency_s": {
+      "type": "number", "minimum": 0,
+      "description": "Simulated seconds between the start of the injected fault and this alert. Only present for runs with a labelled injected fault."
+    },
+    "ground_truth_fault": {
+      "type": "string",
+      "description": "Label of the injected fault, present only in labelled evaluation runs. Never present in a live run."
+    }
+  },
+  "additionalProperties": false
+}

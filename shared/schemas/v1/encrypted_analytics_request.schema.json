@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/encrypted_analytics_request.schema.json",
+  "title": "Encrypted analytics request payload",
+  "description": "One facility's contribution to a cross-facility aggregate. The ciphertext is opaque to the analytics service; only the metadata needed for routing and scale bookkeeping is in the clear.",
+  "type": "object",
+  "required": ["request_id", "scheme", "metric_names", "slot_count", "ciphertext"],
+  "properties": {
+    "request_id": { "type": "string", "description": "Shared across the facilities contributing to one aggregate." },
+    "scheme": {
+      "type": "object",
+      "required": ["name", "backend", "ring_dimension", "scaling_bits"],
+      "properties": {
+        "name": { "type": "string", "enum": ["CKKS"] },
+        "backend": { "type": "string", "enum": ["openfhe_cpu", "gpu_resident_library", "reference_cpu"] },
+        "ring_dimension": { "type": "integer", "description": "Polynomial ring degree N." },
+        "scaling_bits": { "type": "integer", "description": "log2 of the CKKS scaling factor Delta." },
+        "multiplicative_depth": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "metric_names": {
+      "type": "array", "minItems": 1, "items": { "type": "string" },
+      "description": "Public names of the slots in packing order. The values are encrypted; the names are not."
+    },
+    "slot_count": { "type": "integer", "minimum": 1 },
+    "ciphertext": {
+      "type": "object",
+      "required": ["encoding", "bytes_len", "digest_sha256"],
+      "properties": {
+        "encoding": { "type": "string", "enum": ["raw_file", "base64"] },
+        "path": { "type": "string", "description": "Path to the serialized ciphertext when encoding is raw_file." },
+        "data": { "type": "string", "description": "Base64 body when encoding is base64." },
+        "bytes_len": { "type": "integer", "minimum": 1 },
+        "digest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Integrity check only. It does NOT authenticate the sender; see projects/fabcrypt/docs/THREAT_MODEL.md." }
+      },
+      "additionalProperties": false
+    },
+    "weight": {
+      "type": "number",
+      "description": "Public weight applied to this facility contribution, e.g. its wafer count, when the aggregate is a weighted mean. Public by construction: the analytics service must know it to compute the aggregate."
+    }
+  },
+  "additionalProperties": false
+}

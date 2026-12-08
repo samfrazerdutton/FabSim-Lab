@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/inspection_result.schema.json",
+  "title": "Inspection result payload",
+  "description": "Outcome of a WaferVision inspection of one simulated wafer image.",
+  "type": "object",
+  "required": ["wafer_id", "image", "defects", "disposition", "timing_ms"],
+  "properties": {
+    "wafer_id": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$" },
+    "lot_id": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$" },
+    "image": {
+      "type": "object",
+      "required": ["width", "height", "source"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "source": {
+          "type": "string",
+          "enum": ["synthetic_generator", "file", "fabtwin_stream"],
+          "description": "Provenance. 'synthetic_generator' and 'fabtwin_stream' are simulated images, never real inspection data."
+        },
+        "path": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "backend": {
+      "type": "string",
+      "enum": ["cpu_scalar", "cpu_openmp", "cuda"],
+      "description": "Which compute path produced this result."
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["defect_id", "class", "centroid_px", "bbox_px", "area_px", "confidence"],
+        "properties": {
+          "defect_id": { "type": "integer", "minimum": 0 },
+          "class": {
+            "type": "string",
+            "enum": ["scratch", "particle", "surface_irregularity", "pattern_anomaly", "missing_region", "unclassified"]
+          },
+          "centroid_px": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+          "bbox_px": {
+            "type": "array", "items": { "type": "integer" }, "minItems": 4, "maxItems": 4,
+            "description": "[x_min, y_min, width, height]"
+          },
+          "area_px": { "type": "integer", "minimum": 1 },
+          "elongation": { "type": "number", "minimum": 0, "description": "Major/minor axis ratio of the second-moment ellipse. Drives scratch classification." },
+          "mean_intensity": { "type": "number" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1, "description": "Rule-confidence from the classifier margin, not a calibrated probability." },
+          "radial_zone": { "type": "integer", "minimum": 0, "description": "Index of the equal-area radial zone the centroid falls in." }
+        },
+        "additionalProperties": false
+      }
+    },
+    "disposition": {
+      "type": "string",
+      "enum": ["pass", "review", "reject"],
+      "description": "Applied from configured defect-count and area thresholds."
+    },
+    "timing_ms": {
+      "type": "object",
+      "description": "Measured wall-clock stage timings for this inspection.",
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    }
+  },
+  "additionalProperties": false
+}

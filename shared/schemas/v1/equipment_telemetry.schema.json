@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/equipment_telemetry.schema.json",
+  "title": "Equipment telemetry payload",
+  "description": "One sampled snapshot of a simulated process module's sensors. All values are simulation output, not measurements of real equipment.",
+  "type": "object",
+  "required": ["module_type", "sensors"],
+  "properties": {
+    "module_type": {
+      "type": "string",
+      "enum": ["plasma_etch", "deposition", "wafer_robot", "vacuum_system", "gas_delivery", "thermal_control"]
+    },
+    "recipe_step": {
+      "type": "string",
+      "description": "Name of the recipe step in progress, if any."
+    },
+    "wafer_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$"
+    },
+    "sensors": {
+      "type": "object",
+      "description": "Sensor name to reading. Names are stable across a run so a consumer can build a fixed feature vector.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "unit"],
+        "properties": {
+          "value": { "type": "number" },
+          "unit": {
+            "type": "string",
+            "enum": ["Pa", "mTorr", "K", "degC", "sccm", "W", "V", "A", "mm", "deg", "m_s2", "rpm", "s", "ratio", "count"]
+          },
+          "quality": {
+            "type": "string",
+            "enum": ["good", "degraded", "stale", "invalid"],
+            "default": "good",
+            "description": "Simulated sensor health. 'degraded' means the sensor model is injecting extra noise or bias."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

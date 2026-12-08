@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/envelope.schema.json",
+  "title": "FabSim-Lab event envelope",
+  "description": "Common wrapper for every message that crosses a project boundary.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_type",
+    "event_id",
+    "timestamp_utc",
+    "sim_time_s",
+    "facility_id",
+    "sequence",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version of the schema the payload conforms to."
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "equipment.telemetry",
+        "equipment.state_change",
+        "wafer.process_event",
+        "inspection.result",
+        "defect.statistics",
+        "maintenance.alert",
+        "analytics.encrypted_request"
+      ]
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "Run-unique 128-bit identifier, lowercase hex, no dashes. Derived from the run seed and sequence number so that a replay of the same run reproduces the same ids."
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$",
+      "description": "Wall-clock emission time, RFC 3339 UTC, microsecond precision."
+    },
+    "sim_time_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Simulated seconds since the start of the run. Unaffected by time acceleration or replay."
+    },
+    "facility_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$",
+      "description": "Simulated facility identifier, e.g. FAB-A."
+    },
+    "equipment_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9_-]{0,31}$",
+      "description": "Simulated equipment identifier, e.g. ETCH-01. Absent for facility-level events."
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonically increasing per-producer counter. Gaps mean dropped events."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Type-specific body, validated by the schema named for event_type."
+    }
+  },
+  "additionalProperties": false
+}

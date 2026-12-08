@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/equipment_state_change.schema.json",
+  "title": "Equipment state change payload",
+  "description": "A transition of the simulated equipment control state machine. Emitted by FabControl.",
+  "type": "object",
+  "required": ["from_state", "to_state", "trigger", "accepted"],
+  "properties": {
+    "from_state": { "$ref": "#/$defs/state" },
+    "to_state": { "$ref": "#/$defs/state" },
+    "trigger": {
+      "type": "string",
+      "description": "Command or internal condition that caused the transition attempt."
+    },
+    "accepted": {
+      "type": "boolean",
+      "description": "False when the transition was rejected; to_state then equals from_state and reject_reason explains why."
+    },
+    "reject_reason": {
+      "type": "string",
+      "description": "Present only when accepted is false."
+    },
+    "interlocks_violated": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Names of simulated safety interlocks that blocked the transition."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "state": {
+      "type": "string",
+      "enum": ["OFFLINE", "INITIALIZING", "IDLE", "READY", "PROCESSING", "PAUSED", "FAULT", "RECOVERY", "EMERGENCY_STOP"]
+    }
+  }
+}

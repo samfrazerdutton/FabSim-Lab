@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/samfrazerdutton/FabSim-Lab/shared/schemas/v1/defect_statistics.schema.json",
+  "title": "Defect statistics payload",
+  "description": "Aggregated inspection statistics for a lot or time window. This is the quantity FabCrypt aggregates across facilities under encryption.",
+  "type": "object",
+  "required": ["window", "wafers_inspected", "metrics"],
+  "properties": {
+    "window": {
+      "type": "object",
+      "required": ["start_sim_time_s", "end_sim_time_s"],
+      "properties": {
+        "start_sim_time_s": { "type": "number", "minimum": 0 },
+        "end_sim_time_s": { "type": "number", "minimum": 0 },
+        "lot_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "wafers_inspected": { "type": "integer", "minimum": 0 },
+    "metrics": {
+      "type": "object",
+      "description": "Named scalar metrics. FabCrypt encrypts these values; the metric names and the vector length stay public.",
+      "minProperties": 1,
+      "additionalProperties": { "type": "number" }
+    },
+    "defects_by_class": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "radial_density": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0 },
+      "description": "Defects per cm^2 in each equal-area radial zone, centre first."
+    }
+  },
+  "additionalProperties": false
+}
