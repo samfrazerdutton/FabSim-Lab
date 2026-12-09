@@ -52,5 +52,30 @@ if [ "${#FILES[@]}" -eq 0 ]; then
 fi
 
 echo "checking ${#FILES[@]} translation unit(s)"
-"${CT}" -p build --quiet "${FILES[@]}"
-echo "clang-tidy found no issues"
+
+# clang-tidy exits 0 even when it reports warnings -- it only exits non-zero
+# for a genuine tool error (bad flags, a missing header). So the actual
+# pass/fail signal is whether its OWN output contains a "warning:" or
+# "error:" line, not its exit code. An earlier version of this script printed
+# "clang-tidy found no issues" unconditionally after running the tool, which
+# meant every finding -- including the ones that led to the fclose() leak fix
+# in dump_transitions.cpp -- was silently never surfaced. Capture the output,
+# check it, then show it.
+set +e
+OUTPUT="$("${CT}" -p build --quiet "${FILES[@]}" 2>&1)"
+TOOL_RC=$?
+set -e
+
+echo "${OUTPUT}"
+
+if [ "${TOOL_RC}" -ne 0 ]; then
+  echo "tidy.sh: clang-tidy itself exited ${TOOL_RC} (a tool error, not a lint finding)" >&2
+  exit 1
+fi
+
+WARNING_COUNT="$(printf '%s\n' "${OUTPUT}" | grep -cE '^[^ ].*: (warning|error): ' || true)"
+if [ "${WARNING_COUNT}" -gt 0 ]; then
+  echo "tidy.sh: ${WARNING_COUNT} finding(s) -- see above" >&2
+  exit 1
+fi
+echo "clang-tidy found no issues in ${#FILES[@]} translation unit(s)"

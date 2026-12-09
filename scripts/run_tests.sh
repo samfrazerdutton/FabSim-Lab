@@ -36,5 +36,5 @@ for binary in "${BIN}"/test_*; do
 done
 
 echo "---"
-echo "suites: ${suites}  cases: ${total_cases}  failed cases: ${total_failed}  assertion failures: ${total_assertions}"
+echo "suites: ${suites} | cases: ${total_cases} | failed cases: ${total_failed} | assertion failures: ${total_assertions}"
 exit "${status}"

@@ -66,6 +66,54 @@ Checks: >
 
   -modernize-use-nodiscard,
 
+  -readability-implicit-bool-conversion,
+
+  -readability-math-missing-parentheses,
+
+  -modernize-return-braced-init-list,
+
+  -cppcoreguidelines-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
+
+  -performance-enum-size,
+
+  -modernize-use-ranges,
+  -readability-use-anyofallof,
+
+  -misc-no-recursion,
+
+  -modernize-use-designated-initializers,
+
+  -modernize-use-auto,
+
+  -cppcoreguidelines-owning-memory,
+
+  -modernize-use-std-numbers,
+
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+
+  -readability-simplify-boolean-expr,
+
+  -modernize-use-starts-ends-with,
+
+  -cppcoreguidelines-prefer-member-initializer,
+
+  -readability-use-std-min-max,
+
+  -readability-else-after-return,
+
+  -performance-inefficient-vector-operation,
+
+  -modernize-pass-by-value,
+
+  -cppcoreguidelines-init-variables,
+
+  -bugprone-empty-catch,
+
+  -bugprone-branch-clone,
+
+  -readability-convert-member-functions-to-static,
+
 # Reasons for each disabled check, in the order above:
 #
 #  magic-numbers            The physical models are full of numbers that ARE the
@@ -129,6 +177,160 @@ Checks: >
 #  use-nodiscard            Wants [[nodiscard]] on every const accessor in the
 #                           physics models, which is dozens of annotations for
 #                           no defect-finding value.
+#
+# The checks below were triaged in Phase 2, when FabControl's addition first
+# exercised this configuration against ~16,000 lines across shared/, fabtwin/
+# and fabcontrol/. Two real defects came out of that triage and were FIXED in
+# code rather than suppressed here: a short-circuit `&&` that skipped
+# fclose() on a short write (projects/fabcontrol/src/dump_transitions.cpp and
+# the identical pre-existing bug in projects/fabtwin/src/main.cpp), and six
+# places in the new FabControl transition table where two distinct triggers
+# producing an identical outcome were written as separate case blocks instead
+# of shared labels (bugprone-branch-clone) -- those were merged. Everything
+# below is a genuine triage decision, not a blanket suppression: each was read
+# and is either stylistic-only or already covered by an explicit test.
+#
+#  implicit-bool-conversion Wants `!= nullptr` everywhere `if (!ptr)` is used.
+#                           That is the idiomatic, universally-understood form
+#                           and is used consistently throughout; the rule would
+#                           force dozens of sites into a less common style for
+#                           no defect-finding value.
+#  math-missing-parentheses Wants explicit parens around every mixed +/*
+#                           expression despite standard, unambiguous operator
+#                           precedence. The physics equations are written to
+#                           visually match the relations documented in
+#                           projects/fabtwin/docs/MODELS.md; forced parens
+#                           would make them harder to check against the maths,
+#                           which is the opposite of the goal (same rationale
+#                           as magic-numbers above).
+#  return-braced-init-list  In the JSON parser specifically, `return Json(v)`
+#                           at each of many return sites documents which Json
+#                           variant is being constructed; `return {v}` erases
+#                           that at the point it matters most.
+#  avoid-c-arrays (both)    Fixed-size local stack buffers for snprintf
+#                           (`char buf[48]`) and small constexpr lookup
+#                           tables. Same snprintf rationale as
+#                           pro-type-vararg above; bounds are respected
+#                           explicitly (sizeof buf) everywhere one appears.
+#                           Where converting a lookup table to std::array was
+#                           free and the code is this session's own
+#                           (fabcontrol's kStates), it was converted instead of
+#                           suppressed -- see state_machine.cpp.
+#  performance-enum-size    Wants every enum given an explicit `: std::uint8_t`
+#                           underlying type. Already done for FabControl's own
+#                           new enums (Trigger, Interlock, RejectReason); the
+#                           remaining findings are all pre-existing FabTwin
+#                           enums (ChamberPhase, FaultKind, RobotState, etc.)
+#                           with no reported performance issue and 192 passing
+#                           tests riding on their current representation --
+#                           not touched without a stronger reason than a size
+#                           hint on types that are never stored at scale.
+#  use-ranges, use-anyofallof
+#                           Wants std::ranges::find_if/all_of instead of
+#                           std::find_if + a loop. Behaviourally identical;
+#                           the codebase does not otherwise adopt a
+#                           ranges-first style, so adopting it in six call
+#                           sites would be inconsistent rather than better.
+#  no-recursion             The JSON parser's descent (parse_value /
+#                           parse_object / parse_array) and Json::dump_to are
+#                           deliberately recursive, with an explicit depth cap
+#                           (kMaxDepth = 64 in json.cpp) that
+#                           rejects_excessive_nesting in test_json.cpp
+#                           verifies directly. Recursion is the design, not an
+#                           oversight.
+#  use-designated-initializers
+#                           Wants `PendingMove{.kind = ..., ...}` instead of
+#                           positional braced-init in FabTwin's tool.cpp.
+#                           Genuinely nicer; not applied because it is
+#                           pre-existing, tested FabTwin code and the change
+#                           has no defect behind it (see
+#                           CLAUDE instructions on not rewriting working
+#                           FabTwin code without a demonstrated reason).
+#  use-auto                 Wants `auto n = static_cast<double>(x)` instead of
+#                           `const double n = static_cast<double>(x)` in the
+#                           physics models, where the explicit type matches
+#                           the variable names used in MODELS.md's equations.
+#  owning-memory            Wants gsl::owner<> annotations on raw FILE*. No
+#                           GSL dependency (ADR 0002); the one real bug this
+#                           class of check found (the fclose() short-circuit)
+#                           was fixed directly rather than annotated around.
+#  use-std-numbers           Wants std::numbers::pi instead of a literal pi in
+#                           robot.cpp's arm-motion sinusoids. Pre-existing,
+#                           tested FabTwin code; the literal is exact to 20
+#                           significant digits and the change has no defect
+#                           behind it.
+#  avoid-const-or-ref-data-members
+#                           Flags two genuinely non-owning reference members:
+#                           the JSON parser's `const std::string& s_` (the
+#                           input buffer, strictly outlived by every call that
+#                           constructs a Parser) and FabControl's
+#                           `fabtwin::Chamber& chamber_` (the controller
+#                           explicitly borrows the chamber it drives; the
+#                           class comment says so). Both are deliberate,
+#                           lifetime-safe borrows, not accidental dangling
+#                           references.
+#  simplify-boolean-expr    Wants De Morgan's rewrite of
+#                           `!(v >= lo && v <= hi)` to `v < lo || v > hi` in
+#                           config.cpp's range check. Both read equally
+#                           clearly; not touched in already-tested shared
+#                           code for a purely cosmetic equivalence.
+#  use-starts-ends-with     Wants `.starts_with(...)` instead of
+#                           `.rfind(x, 0) == 0` in config.cpp's argv parsing.
+#                           Correct and slightly clearer, but a cosmetic
+#                           change to already-tested shared code with no
+#                           defect behind it.
+#  prefer-member-initializer
+#                           Wants `recipe_` assigned in FabTwin's
+#                           ClusterTool constructor's init-list instead of its
+#                           body (tool.cpp). Applied in FabControl's own new
+#                           Scenario constructor (main.cpp) where it cost
+#                           nothing; not applied to pre-existing, tested
+#                           FabTwin code for a zero-behaviour-change nit.
+#  use-std-min-max          Wants `std::max` instead of a one-line `if` in
+#                           VacuumModel::step's floor clamp (models.cpp).
+#                           Equivalent; pre-existing tested FabTwin code.
+#  else-after-return        Wants removing `else` after `return` in the argv
+#                           parser's if/else-if chain (fabtwin_sim's
+#                           main.cpp). The chain reads as parallel branches;
+#                           pre-existing, tested, cosmetic only.
+#  inefficient-vector-operation
+#                           Wants `ids.reserve(...)` before a push_back loop
+#                           in tool.cpp that runs over at most ~27 elements
+#                           once per tool construction. Not a performance
+#                           concern at this scale; pre-existing FabTwin code.
+#  pass-by-value            Wants pass-by-value+move for a Sensor constructor
+#                           parameter (sensor.hpp). Pre-existing, tested
+#                           FabTwin code with no defect behind the suggestion.
+#  init-variables            Wants a defensive `= 0.0` default on `s_pump` in
+#                           VacuumModel::steady_state_pressure_pa's bisection
+#                           lambda (models.cpp:115). Checked directly: the
+#                           enclosing if/else-if/else is exhaustive and every
+#                           path assigns s_pump before it is read -- there is
+#                           no path that reads it uninitialized. Verified, not
+#                           merely assumed.
+#  empty-catch              The one occurrence (event_bus.cpp,
+#                           NdjsonFileSink's destructor) already carries its
+#                           own comment: "Best-effort flush; a throwing
+#                           destructor would be worse than a lost tail." A
+#                           destructor that propagates is the actual bug this
+#                           check usually catches; this one is a deliberate,
+#                           documented exception to normal exception handling,
+#                           not an overlooked one.
+#  branch-clone              Six real occurrences in FabControl's own
+#                           state_machine.cpp were FIXED by merging the
+#                           duplicated case labels (see the note at the top of
+#                           this section). The one remaining occurrence
+#                           (controller.cpp, the Processing/Ready/Fault
+#                           no-op group) is left split because the Processing
+#                           case carries an explanatory comment the others
+#                           don't share; merging would delete that
+#                           documentation to satisfy a style checker.
+#  convert-member-functions-to-static
+#                           Flags EquipmentController's demo::Scenario::show()
+#                           (main.cpp), which happens not to touch `this`.
+#                           Its sibling narration methods (show_state(),
+#                           banner(), advance()) all do; making only this one
+#                           static would be inconsistent for zero benefit.
 
 WarningsAsErrors: ''
 HeaderFilterRegex: '(shared|projects)/.*/(include|src)/.*\.(hpp|h)$'

@@ -56,9 +56,16 @@ void print_usage() {
 bool write_text_file(const std::string& path, const std::string& text) {
     std::FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
+    // fclose() must run unconditionally. Folding it into the success check
+    // with && would short-circuit past it on a short write, leaking the file
+    // descriptor on exactly the failure path (e.g. disk full) where cleanup
+    // matters most. Caught by clang-tidy's cppcoreguidelines-owning-memory
+    // while triaging the differential test's own file writer, which had the
+    // same bug.
     const std::size_t written = std::fwrite(text.data(), 1, text.size(), f);
-    const bool ok = (written == text.size()) && (std::fclose(f) == 0);
-    return ok;
+    const bool write_ok = (written == text.size());
+    const bool close_ok = (std::fclose(f) == 0);
+    return write_ok && close_ok;
 }
 
 }  // namespace

@@ -12,6 +12,15 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${REPO_ROOT}"
 
+# rustup puts cargo on PATH via shell rc files sourced by login shells only;
+# a plain non-login `bash script.sh` invocation (common from automation)
+# never sees it otherwise. Source it directly so the cross-language check
+# below does not depend on how this script happens to be invoked.
+if [ -f "${HOME}/.cargo/env" ]; then
+    # shellcheck disable=SC1091
+    . "${HOME}/.cargo/env"
+fi
+
 PASS=0
 FAIL=0
 SKIP=0
@@ -56,8 +65,10 @@ fi
 #   schema-conformance   validate real emitted events against the schemas
 #   determinism          two separate processes must produce identical logs
 #   clang-format         formatting check with the pinned formatter
+#   clang-tidy           static analysis with the pinned linter
 #   docs                 internal links, required documents, declared counts
 #   ruff / mypy          Python lint, format and types
+#   cross-language       FabControl: C++ vs Rust transition-table oracle
 #   demo                 the documented demonstration actually runs
 # End of list
 
@@ -167,6 +178,12 @@ else
     report SKIP "clang-format" "install with: python3 -m pip install clang-format==19.1.7"
 fi
 
+if python3 -c "import clang_tidy" > /dev/null 2>&1 || command -v clang-tidy > /dev/null 2>&1; then
+    run_check "clang-tidy (pinned 19.1.0)" bash scripts/tidy.sh
+else
+    report SKIP "clang-tidy" "install with: python3 -m pip install clang-tidy==19.1.0"
+fi
+
 if command -v python3 > /dev/null 2>&1; then
     run_check "docs (links, required files, declared counts)" python3 scripts/check_docs.py
 else
@@ -184,6 +201,16 @@ if python3 -m mypy --version > /dev/null 2>&1; then
     run_check "mypy" python3 -m mypy scripts tests
 else
     report SKIP "mypy" "install with: python3 -m pip install mypy==1.14.0"
+fi
+
+# --- FabControl's differential oracle --------------------------------------
+echo
+echo "cross-language differential test"
+if command -v cargo > /dev/null 2>&1; then
+    run_check "cross-language (C++ vs Rust transition table)" \
+        python3 tests/test_cross_language_transitions.py
+else
+    report SKIP "cross-language" "cargo not on PATH; install rustup"
 fi
 
 # --- the documented demonstration -----------------------------------------

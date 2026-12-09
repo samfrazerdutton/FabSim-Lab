@@ -18,16 +18,16 @@ builds, executes and has tests that pass.
 
 | # | Project | Status | What exists today |
 |---|---|---|---|
-| 1 | **FabTwin** — equipment digital twin | ✅ **working** | Coupled physics, closed-loop control, cluster-tool scheduling, fault injection, full event stream. 112 test cases. |
+| 1 | **FabTwin** — equipment digital twin | ✅ **working** | Coupled physics, closed-loop control, cluster-tool scheduling, fault injection, full event stream. 5 test suites. |
 | 2 | **WaferVision** — GPU defect detection | 🔲 **not started** | — |
 | 3 | **FabPredict** — predictive maintenance | 🔲 **not started** | — |
-| 4 | **FabControl** — equipment control simulator | 🔲 **not started** | Its interface boundary with FabTwin is designed and documented; no code. |
+| 4 | **FabControl** — equipment control simulator | ✅ **working** | Equipment state machine, interlocks, controller, fault/recovery/e-stop handling, C++/Rust differential oracle, demo. 3 test suites. |
 | 5 | **FabCrypt** — encrypted analytics (CKKS) | 🔲 **not started** | Integration target surveyed (see below); no code. |
-| — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus. 80 test cases. |
+| — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus. 5 test suites. |
 | — | Unified dashboard | 🔲 **not started** | — |
-| — | CI | ⚠️ **written, never executed** | Nine jobs configured. Every job that can run on the dev machine passes via `scripts/ci_local.sh`; four (bare-container build, clang-tidy, ruff/mypy, secret scan) have **not** been exercised because the repo has no remote yet. |
+| — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
 
-**Total: 10 test suites, 192 cases, 0 failures.** Verify with
+**Total: 13 test suites, 257 cases, 0 failures.** Verify with
 `scripts/run_tests.sh`.
 
 The sections below describe the whole intended platform, with the status of
@@ -93,7 +93,9 @@ flowchart TB
         FAULTS -.-> MODELS
     end
 
-    CONTROL["FabControl 🔲<br/>state machine · interlocks<br/>command admission"]
+    subgraph control ["FabControl (✅ working)"]
+        CONTROL["state machine · interlocks<br/>command admission"]
+    end
     VISION["WaferVision 🔲<br/>CUDA + CPU<br/>defect detection"]
     PREDICT["FabPredict 🔲<br/>anomaly detection<br/>health scoring"]
     CRYPT["FabCrypt 🔲<br/>CKKS aggregate<br/>across facilities"]
@@ -114,14 +116,18 @@ flowchart TB
 
     style shared fill:#e8f4ea,stroke:#2d6a4f
     style twin fill:#e8f4ea,stroke:#2d6a4f
-    style CONTROL fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style control fill:#e8f4ea,stroke:#2d6a4f
     style VISION fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style PREDICT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style CRYPT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style DASH fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
 ```
 
-Green is implemented and tested. Dashed grey is designed but not built.
+Green is implemented and tested. Dashed grey is designed but not built. The
+`CONTROL <--> TOOL` edge is the target design: FabControl's `EquipmentController`
+already drives a real `fabtwin::Chamber` end to end (see its demo), but
+FabTwin's `ClusterTool` scheduler still calls the chamber directly rather than
+through a controller — that rewiring is still open, not yet done.
 
 Full detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -139,7 +145,7 @@ git clone https://github.com/samfrazerdutton/FabSim-Lab.git
 cd FabSim-Lab
 
 scripts/build.sh                 # configure + build, Release, CPU-only
-scripts/run_tests.sh             # 10 suites, 192 cases
+scripts/run_tests.sh             # 13 suites, 257 cases
 scripts/demo.sh                  # the demonstration
 ```
 
@@ -368,12 +374,12 @@ setpoint.
 shared/              the cross-project contract
   schemas/v1/        8 JSON Schemas — the single source of truth
   include/ src/      fabsim_shared: JSON, RNG, config, logging, event bus
-  tests/             5 suites, 80 cases
+  tests/             5 suites
 projects/
   fabtwin/           ✅ the digital twin
   wafervision/       🔲 scaffolded, empty
   fabpredict/        🔲 scaffolded, empty
-  fabcontrol/        🔲 scaffolded, empty
+  fabcontrol/        ✅ the equipment controller
   fabcrypt/          🔲 scaffolded, empty
 docs/
   ARCHITECTURE.md    how the pieces fit
@@ -392,18 +398,21 @@ benchmarks/          🔲 scaffolded, empty
 
 ```
 $ scripts/run_tests.sh
-[build/bin/test_fabtwin_chamber]     23 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_fabtwin_controller]  11 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_fabtwin_determinism]  8 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_fabtwin_models]      46 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_fabtwin_tool]        24 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_shared_config]       17 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_shared_event_bus]    14 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_shared_events]       16 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_shared_json]         17 case(s), 0 failed, 0 assertion failure(s)
-[build/bin/test_shared_rng]          16 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabcontrol_controller]     24 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabcontrol_interlocks]     11 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabcontrol_state_machine]  30 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_chamber]           23 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_controller]        11 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_determinism]        8 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_models]            46 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_tool]              24 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_config]             17 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_event_bus]          14 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_events]             16 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_json]               17 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_rng]                16 case(s), 0 failed, 0 assertion failure(s)
 ---
-suites: 10  cases: 192  failed cases: 0  assertion failures: 0
+suites: 13 | cases: 257 | failed cases: 0 | assertion failures: 0
 ```
 
 Clean build under `-Wall -Wextra -Wpedantic -Wshadow -Wconversion

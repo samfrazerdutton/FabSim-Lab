@@ -196,26 +196,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Install the tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang-tidy clang-format
-          clang-tidy --version
-          clang-format --version
+      # Installed from PyPI, pinned to the exact versions .clang-tidy and
+      # .clang-format declare, rather than apt's system package -- otherwise
+      # CI silently lints with a different clang-tidy release than a
+      # developer running scripts/tidy.sh locally, and a finding that is new
+      # in one version but not the other would be invisible on one side.
+      - name: Install the pinned tools
+        run: python -m pip install --disable-pip-version-check clang-tidy==19.1.0 clang-format==19.1.7
 
-      - name: Generate the compile database
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
+      # Reuses the exact scripts a developer runs locally (scripts/tidy.sh,
+      # scripts/format.sh), rather than duplicating the logic here, so the two
+      # paths cannot drift. Both scripts check clang-tidy's/clang-format's
+      # actual output for findings and exit non-zero themselves -- clang-tidy
+      # returns 0 even when it reports warnings, so running it directly in a
+      # "run:" step without that check would silently pass regardless of what
+      # it found. (That was a real bug here until this fix.)
       - name: clang-format
-        run: |
-          mapfile -t files < <(git ls-files '*.cpp' '*.hpp' '*.cu' '*.cuh')
-          clang-format --dry-run --Werror "${files[@]}"
+        run: bash scripts/format.sh --check
 
       - name: clang-tidy
-        run: |
-          mapfile -t files < <(git ls-files 'shared/src/*.cpp' 'projects/*/src/*.cpp')
-          clang-tidy -p build "${files[@]}"
+        run: bash scripts/tidy.sh
 
   python-lint:
     name: Python lint and types
@@ -237,6 +241,34 @@ jobs:
 
       - name: mypy
         run: mypy --ignore-missing-imports scripts tests
+
+  # ---------------------------------------------------------------------------
+  # FabControl's state machine is implemented twice, independently (C++
+  # production, Rust oracle -- see ADR 0004). This is the check that the two
+  # actually agree on all 41472 enumerated (state, trigger, interlock mask,
+  # physical-reset) cases, rather than that each merely passes its own tests.
+  # ---------------------------------------------------------------------------
+  cross-language:
+    name: FabControl C++ vs Rust transition table
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Record the toolchain
+        run: |
+          g++ --version
+          cargo --version
+
+      - name: Build (Release, CPU-only)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFABSIM_ENABLE_CUDA=OFF
+          cmake --build build -j "$(nproc)" --target fabcontrol_dump_transitions
+
+      - name: Compare the two enumerations
+        run: python3 tests/test_cross_language_transitions.py
 
   # ---------------------------------------------------------------------------
   # Documentation must not make claims the repository cannot support, and must

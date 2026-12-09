@@ -269,7 +269,10 @@ private:
             char* end = nullptr;
             long long v = std::strtoll(tok.c_str(), &end, 10);
             if (errno == 0 && end && *end == '\0') return Json(v);
-            is_double = true;  // out of int64 range: keep it as a double
+            // Out of int64 range: fall through to the unconditional
+            // strtod() parse below, which is what actually keeps it as a
+            // double. (is_double was reassigned here in an earlier version;
+            // nothing after this point reads it, so the assignment was dead.)
         }
         char* end = nullptr;
         double d = std::strtod(tok.c_str(), &end);

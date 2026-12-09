@@ -26,7 +26,7 @@ flowchart TB
 
     subgraph producers ["Producers"]
         TWIN["<b>FabTwin ✅</b><br/>equipment.telemetry<br/>wafer.process_event"]
-        CTRL["FabControl 🔲<br/>equipment.state_change"]
+        CTRL["<b>FabControl ✅</b><br/>equipment.state_change<br/>equipment.telemetry"]
         VIS["WaferVision 🔲<br/>inspection.result<br/>defect.statistics"]
         PRED["FabPredict 🔲<br/>maintenance.alert"]
         FAC["facility nodes 🔲<br/>analytics.encrypted_request"]
@@ -57,6 +57,7 @@ flowchart TB
 
     style contract fill:#e8f4ea,stroke:#2d6a4f
     style TWIN fill:#e8f4ea,stroke:#2d6a4f
+    style CTRL fill:#e8f4ea,stroke:#2d6a4f
     style BUS fill:#e8f4ea,stroke:#2d6a4f
     style REPLAY fill:#e8f4ea,stroke:#2d6a4f
 ```
@@ -123,7 +124,7 @@ Seven payload types, each with its own schema:
 |---|---|---|---|
 | `equipment.telemetry` | FabTwin, FabControl | FabPredict, dashboard | ✅ |
 | `wafer.process_event` | FabTwin | WaferVision, dashboard | ✅ |
-| `equipment.state_change` | FabControl | FabTwin, FabPredict, dashboard | 🔲 schema only |
+| `equipment.state_change` | FabControl | FabTwin, FabPredict, dashboard | ✅ |
 | `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard | 🔲 schema only |
 | `defect.statistics` | WaferVision | FabCrypt, dashboard | 🔲 schema only |
 | `maintenance.alert` | FabPredict | FabControl, dashboard | 🔲 schema only |
@@ -281,7 +282,7 @@ built. They are the points at which the next four projects attach.
 |---|---|---|
 | FabTwin → WaferVision | `ClusterTool::set_inspection_hook(fn)` — receives the wafer identity and its **per-zone** process result, so an inspector can place process-signature defects where the physics says they belong instead of scattering them at random | ✅ exists, tested, no consumer yet |
 | FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ exists |
-| FabControl ↔ FabTwin | `Chamber::request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors | ✅ interface exists, no controller yet |
+| FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus | ✅ built and demonstrated end to end; `ClusterTool`'s own scheduler does not yet issue its commands through a controller |
 | FabPredict → FabControl | `maintenance.alert` events | 🔲 schema only |
 | WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | 🔲 schema only |
 
@@ -300,7 +301,14 @@ against those labels would be worthless.
 
 ## Planned components
 
-### FabControl 🔲
+### FabControl ✅
+
+Built in Phase 2 ([ROADMAP](../ROADMAP.md#phase-2--fabcontrol-), the real bugs
+it caught are in
+[ADR 0004](DESIGN_DECISIONS/0004-rust-as-a-differential-oracle.md)).
+Listed here because the diagram below predates the implementation and the
+actual transition table (18 triggers, not the 9 labelled below) is the
+authority; this stays as the simplified illustration it always was.
 
 ```mermaid
 stateDiagram-v2

@@ -156,7 +156,7 @@ Same platform as above.
 |---|---|
 | Clean configure + build, 16 jobs | **30.1 s** |
 | Build tree on disk | **9.1 MB** |
-| Full test suite, 10 suites / 192 cases | **0.89 s** |
+| Full test suite, 13 suites / 257 cases | **1.55 s** median of 5 (min 1.49, max 1.58) |
 
 A sub-second test suite is a deliberate property, not an accident: a suite that
 takes a minute stops being run on every change.

@@ -10,3 +10,4 @@ a decision is superseded, a later record supersedes it and says so.
 | [0001](0001-wsl-is-the-reference-build-environment.md) | WSL Ubuntu is the reference build environment, not Windows |
 | [0002](0002-no-third-party-cpp-dependencies.md) | The C++ core carries no third-party dependencies |
 | [0003](0003-ndjson-event-log.md) | Newline-delimited JSON is the inter-project transport |
+| [0004](0004-rust-as-a-differential-oracle.md) | Rust is a differential oracle for the state machine, not a linked dependency |

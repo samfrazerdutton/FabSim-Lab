@@ -46,7 +46,7 @@ Measured on the reference machine below, not estimated.
 |---|---|
 | Clean configure + build, 16 jobs | **30.1 s** |
 | Build tree on disk | **9.1 MB** |
-| Full test suite (10 suites, 192 cases) | **0.89 s** |
+| Full test suite (13 suites, 257 cases) | **1.55 s** median of 5 (min 1.49, max 1.58) |
 | `fabtwin_sim`, 25-wafer lot (1520 simulated s), writing a log | **0.185 s** median of 7 (min 0.184, max 0.429) |
 | the same run with no log written | **0.089 s** median of 5 |
 | Peak resident set size for that run | **4.3 MB** |
@@ -113,10 +113,13 @@ what this repository must not do.
 
 ### The Rust split
 
-`cargo` 1.94 is installed on the **Windows host** and not in WSL. FabControl's
-Rust crate will therefore be built and tested on Windows and in CI, with its C
-ABI boundary being what the C++ side links against. This is stated here rather
-than discovered later.
+`cargo` 1.94 was originally installed only on the Windows host; it was later
+found to also be present in WSL (see the erratum in
+[ADR 0004](DESIGN_DECISIONS/0004-rust-as-a-differential-oracle.md)). FabControl's
+Rust crate is a standalone differential oracle — it checks the C++ state
+machine's transition table against an independent re-implementation and links
+into nothing — so it builds and runs in whichever environment has `cargo`,
+Windows or WSL, with no C ABI boundary involved.
 
 ---
 

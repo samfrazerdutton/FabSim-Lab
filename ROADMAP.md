@@ -12,7 +12,7 @@ this is the plan.
 |---|---|---|
 | **0** | Repository, versioned schemas, shared C++ foundation, build and test infrastructure | ✅ **done** |
 | **1** | FabTwin: coupled physics, closed-loop control, cluster tool, fault injection | ✅ **done** |
-| **2** | FabControl: equipment state machine, interlocks, command admission | ⬜ next |
+| **2** | FabControl: equipment state machine, interlocks, command admission | ✅ **done** |
 | **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ⬜ |
 | **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ⬜ |
 | **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ⬜ |
@@ -31,7 +31,7 @@ Delivered:
 * `fabsim_shared`: JSON value/parser/serializer, deterministic RNG with
   hand-written distributions, typed event builders, event bus with NDJSON sink
   and replay reader, strict config loader, structured logging, test harness.
-  **80 test cases.**
+  5 test suites.
 * CMake build: CPU-only by default, CUDA and OpenMP both detected rather than
   assumed, projects added only once they have a build file.
 * Schema conformance test validating real emitted events against the shipped
@@ -44,7 +44,7 @@ Delivered: six coupled physical models, two PI control loops with sign-agnostic
 anti-windup, a twelve-sensor observation layer, eight fault kinds that perturb
 model parameters, load locks, a serialized vacuum robot, concurrent chambers, a
 scheduler, the eleven-stage wafer lifecycle, and byte-level determinism.
-**112 test cases.**
+5 test suites.
 
 Measured: healthy 25-wafer lot 25/25 within spec at 59.2 wafers/hour; the same
 lot with seven injected faults 14/25 at 54.9 wafers/hour.
@@ -54,47 +54,75 @@ Details and the five real bugs this phase exposed are in
 
 ---
 
-## Phase 2 — FabControl ⬜ (next)
+## Phase 2 — FabControl ✅
 
-**Why this is next rather than WaferVision.** FabTwin is already structured
-around the boundary FabControl occupies — `Chamber` deliberately does not decide
-whether it is allowed to process — so the interface exists and is unexercised.
-An unexercised interface is a guess. Closing it now, while the design rationale
-is fresh, is cheaper than closing it after three more projects have been built
-against the assumption.
+FabTwin is already structured around the boundary FabControl occupies —
+`Chamber` deliberately does not decide whether it is allowed to process — so
+the interface existed and was unexercised until this phase closed it.
 
-**Scope**
+**Delivered**
 
 * Nine-state deterministic state machine
   (`OFFLINE · INITIALIZING · IDLE · READY · PROCESSING · PAUSED · FAULT ·
-  RECOVERY · EMERGENCY_STOP`), with the full transition table and every invalid
-  transition explicitly rejected and reported.
-* Command admission: `initialize · start · pause · resume · stop · reset ·
-  read_telemetry · set_parameter`.
-* Simulated safety interlocks evaluated **inside the transition guard**, so no
-  ordinary application command can bypass one. Emergency stop reachable from
-  every state, leaving only through an explicit clear.
-* `equipment.state_change` events, including `interlocks_violated`.
-* A versioned command API between FabControl and FabTwin, replacing the tool's
-  direct scheduling calls.
-* Rust for the state machine core, exposed over a C ABI, with the C++ side
-  owning command processing and telemetry. Rust is used here because exhaustive
-  matching over a state × command product and `#[non_exhaustive]`-style
-  evolution are exactly what it is good at — not for appearance. If that
-  justification does not survive implementation, it will be recorded as a
-  reversal rather than quietly kept.
-* Deterministic tests: every valid transition, every invalid transition,
-  concurrent command handling, fault injection, emergency stop from each state,
-  recovery gating, repeated initialization, invalid input, shutdown.
+  RECOVERY · EMERGENCY_STOP`), driven by an explicit `Trigger` enum (10
+  commands, 8 equipment-originated conditions) with no default case in any
+  switch — totality is enforced by `-Werror=switch`, not by convention.
+* A seven-bit `Interlock` mask (`InitializationComplete · PressureWithinWindow
+  · TemperatureWithinWindow · NoActiveLimitViolation · WaferPresent ·
+  DoorClosed · EmergencyStopClear`) evaluated **inside the transition guard**,
+  so no ordinary application command can bypass one. Emergency stop reachable
+  from every state, leaving only through an explicit, physically-gated clear.
+* A narrow `EquipmentController` command surface (`submit` / `submit_start`)
+  that observes the chamber plus controller-side knowledge the chamber cannot
+  know about itself (door, e-stop latch, and — critically — physical wafer
+  presence via `load_wafer` / `unload_wafer`), and publishes
+  `equipment.state_change` and periodic `equipment.telemetry` events into the
+  same event bus FabTwin uses.
+* A hand-written Rust crate (`projects/fabcontrol/rust/`,
+  `#![forbid(unsafe_code)]`) that re-derives the identical transition relation
+  independently and exhaustively, used purely as a differential oracle — never
+  linked into the production binary. See
+  [ADR 0004](docs/DESIGN_DECISIONS/0004-rust-as-a-differential-oracle.md).
+  `tests/test_cross_language_transitions.py` dumps all 9 × 18 × 128 × 2 =
+  41,472 enumerated `(state, trigger, interlock mask, physical-reset)` cases
+  from both implementations and fails on any disagreement; currently 41,472 /
+  41,472 agree.
+* 3 test suites (state machine, interlocks, controller), exhaustive over the
+  full interlock mask where the property is about safety rather than about one
+  example, plus a full load → start → process-to-completion → unload lifecycle
+  test and a working demonstration executable.
 
-**Build note:** `cargo` is installed on the Windows host and not in WSL
-([ADR 0001](docs/DESIGN_DECISIONS/0001-wsl-is-the-reference-build-environment.md)),
-so the Rust crate is built and tested on Windows and in CI, and the C++ side
-links its C ABI.
+**Two real bugs found and fixed while building this, not designed in from the
+start:**
 
-**Done when** the state machine has a documented diagram, exhaustive transition
-tests, interlocks that provably cannot be bypassed from the command surface,
-and FabTwin driven through it rather than directly.
+* `wafer_present` was originally *derived from* the chamber's own recipe
+  state — but a recipe only starts running after the `WaferPresent` interlock
+  is satisfied, so the interlock could never become true. Fixed by making
+  wafer presence a controller-side fact (`ControllerKnowledge`), set by
+  `load_wafer` / `unload_wafer` as an independent physical transfer-robot
+  action, never inferred from whether a recipe happens to be running.
+* The start-pressure interlock was modeled as a band around the recipe's
+  *operating* pressure (`0.05–8.0 Pa`) — but a chamber at base pressure,
+  waiting to receive a wafer, sits around `1e-4 Pa`, below that floor, so a
+  start could never be admitted at the moment it should be. Fixed by
+  re-deriving it as a ceiling (is the chamber under vacuum at all), with a
+  `1e-6 Pa` floor kept only as a dead-gauge sanity check, not an operating
+  minimum.
+
+**Done when** the state machine has a documented diagram, exhaustive
+transition tests, and interlocks that provably cannot be bypassed from the
+command surface — all true as of this phase closing.
+
+**Not done in this phase.** `EquipmentController` drives a real
+`fabtwin::Chamber` directly (the demo does exactly this, including a full
+load → start → process-to-completion → unload cycle) and publishes into the
+same event bus FabTwin uses, with schema, ordering and identifier
+compatibility verified against FabTwin's own emitted events. What is *not*
+yet true: `ClusterTool` (used by `fabtwin_sim` for multi-chamber lots) still
+calls `Chamber::start_recipe` directly rather than through a controller —
+rewiring the scheduler itself to issue commands through one
+`EquipmentController` per chamber is deferred rather than claimed done. It is
+real remaining work, carried forward rather than silently dropped.
 
 ## Phase 3 — WaferVision ⬜
 

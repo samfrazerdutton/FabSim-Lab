@@ -22,7 +22,7 @@ produces.
 
 ```bash
 scripts/build.sh                 # CPU-only Release build, no dependencies
-scripts/run_tests.sh             # 10 suites, 192 cases
+scripts/run_tests.sh             # 13 suites, 257 cases
 scripts/demo.sh                  # healthy lot, then the same lot with faults
 ```
 
@@ -272,7 +272,7 @@ include/fabtwin/
   robot.hpp        vacuum transfer robot and load locks
   tool.hpp         the cluster tool: scheduler, lifecycle, publishing
 src/               the matching implementations, plus main.cpp (the CLI)
-tests/             5 suites, 112 cases
+tests/             5 suites
 config/            4 runnable configurations
 docs/MODELS.md     every model, its equation, assumptions and limits
 ```
@@ -385,11 +385,14 @@ regression test:
   processing.
 * The scheduler is a simple priority rule (unload before load, configuration
   order within each), not an optimizing dispatcher.
-* FabControl does not yet drive the chamber; the interface it will use exists
-  and is documented, but the tool currently schedules directly.
+* FabControl's `EquipmentController` drives a `Chamber` directly and is
+  demonstrated end to end, but `ClusterTool` itself still calls
+  `Chamber::start_recipe` and friends directly rather than issuing commands
+  through a controller — that rewiring of the scheduler is still open.
 
 ## Next
 
-See the root [`ROADMAP.md`](../../ROADMAP.md). The immediate FabTwin items are
-the FabControl command interface, historical replay driven from a recorded log,
-and the dashboard telemetry feed.
+See the root [`ROADMAP.md`](../../ROADMAP.md). The immediate FabTwin item is
+wiring `ClusterTool` to issue its chamber commands through FabControl instead
+of calling the chamber directly; historical replay driven from a recorded log
+and the dashboard telemetry feed remain further out.

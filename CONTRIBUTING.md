@@ -4,7 +4,7 @@
 
 ```bash
 scripts/build.sh                 # CPU-only Release, needs only a C++20 compiler and CMake 3.22+
-scripts/run_tests.sh             # 10 suites, 192 cases
+scripts/run_tests.sh             # 13 suites, 257 cases
 scripts/demo.sh                  # the demonstration
 scripts/ci_local.sh              # everything CI runs, locally
 ```

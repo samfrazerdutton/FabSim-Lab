@@ -1,0 +1,45 @@
+[package]
+name = "fabcontrol-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Independent implementation of the FabControl equipment state machine, used as a differential oracle against the C++ implementation"
+license = "MIT"
+publish = false
+
+# No dependencies. The crate emits its transition enumeration as JSON with a
+# hand-written writer rather than pulling in serde, for the same reason the C++
+# side has no third-party dependencies: a reviewer should be able to run
+# `cargo test` on a fresh checkout with nothing but a Rust toolchain.
+#
+# This crate links into nothing. It is a second, independent implementation of
+# the same specification whose entire transition relation is compared against
+# the C++ one -- see
+# docs/DESIGN_DECISIONS/0004-rust-as-a-differential-oracle.md.
+[dependencies]
+
+[lib]
+name = "fabcontrol_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dump-transitions"
+path = "src/main.rs"
+
+[profile.release]
+overflow-checks = true
+
+[lints.rust]
+# An omitted match arm must be a compile error, not a silent fallthrough. That
+# exhaustiveness is the entire reason this implementation is in Rust.
+unreachable_patterns = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# The transition relation is one large match by design; splitting it up would
+# scatter the specification across helpers and make it harder to compare
+# against the C++ switch it mirrors.
+too_many_lines = "allow"
+match_same_arms = "allow"
