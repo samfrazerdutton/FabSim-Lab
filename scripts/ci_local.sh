@@ -68,6 +68,7 @@ fi
 #   clang-tidy           static analysis with the pinned linter
 #   docs                 internal links, required documents, declared counts
 #   ruff / mypy          Python lint, format and types
+#   fabpredict           unit tests for FabPredict's detectors (needs numpy)
 #   cross-language       FabControl: C++ vs Rust transition-table oracle
 #   demo                 the documented demonstration actually runs
 # End of list
@@ -191,16 +192,23 @@ else
 fi
 
 if python3 -m ruff --version > /dev/null 2>&1; then
-    run_check "ruff check" python3 -m ruff check scripts tests
-    run_check "ruff format" python3 -m ruff format --check scripts tests
+    run_check "ruff check" python3 -m ruff check scripts tests projects/fabpredict
+    run_check "ruff format" python3 -m ruff format --check scripts tests projects/fabpredict
 else
     report SKIP "ruff" "install with: python3 -m pip install ruff==0.8.4"
 fi
 
 if python3 -m mypy --version > /dev/null 2>&1; then
-    run_check "mypy" python3 -m mypy scripts tests
+    run_check "mypy" python3 -m mypy scripts tests projects/fabpredict/src projects/fabpredict/tests
 else
     report SKIP "mypy" "install with: python3 -m pip install mypy==1.14.0"
+fi
+
+if python3 -c "import numpy" > /dev/null 2>&1; then
+    run_check "fabpredict unit tests" env PYTHONPATH="projects/fabpredict/src" \
+        python3 -m unittest discover -s projects/fabpredict/tests -p "test_*.py"
+else
+    report SKIP "fabpredict unit tests" "install with: python3 -m pip install numpy==2.4.4"
 fi
 
 # --- FabControl's differential oracle --------------------------------------

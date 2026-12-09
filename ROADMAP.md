@@ -14,7 +14,7 @@ this is the plan.
 | **1** | FabTwin: coupled physics, closed-loop control, cluster tool, fault injection | ✅ **done** |
 | **2** | FabControl: equipment state machine, interlocks, command admission | ✅ **done** |
 | **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ✅ CPU / ⬜ CUDA |
-| **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ⬜ |
+| **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ✅ |
 | **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ⬜ |
 | **6** | Unified integration: one end-to-end pipeline across all five | ⬜ |
 | **7** | Optimization, dashboard, benchmark history, regression suite | ⬜ |
@@ -173,29 +173,59 @@ one and will be approached as a real problem.
 the benchmark table is populated with measured numbers on the documented
 hardware. The CPU half of that is true today; the CUDA half is not.
 
-## Phase 4 — FabPredict ⬜
+## Phase 4 — FabPredict ✅
 
-**Scope**, staged from reliable to complex so each step earns its place:
+**Delivered**, staged from reliable to complex so each step earns its place:
 
-1. Static thresholds — the baseline any detector must beat.
+1. Static threshold — the baseline any detector must beat.
 2. Rolling-window z-score.
 3. EWMA drift detection.
-4. Isolation forest (implemented in numpy; justified in an ADR).
-5. Multivariate residual model, to exploit the correlated pump-health signals
-   that three independent thresholds cannot.
+4. Isolation forest, implemented from scratch in numpy rather than taken
+   from scikit-learn — [ADR 0005](docs/DESIGN_DECISIONS/0005-isolation-forest-from-scratch.md).
+5. Multivariate residual model (ordinary least squares over the correlated
+   pump-health signals -- vibration, rotor speed, motor current -- that
+   three independent thresholds cannot see).
 
-Each evaluated on **detection latency and false-positive rate** against
-FabTwin's ground-truth manifest — which the detector cannot see, because labels
-never enter the telemetry stream.
+All five evaluated on **detection latency and false-positive rate** against
+a real `fabtwin_sim` fault-injected lot's ground-truth manifest, which no
+detector sees -- `evaluate.py` reads it only to score findings after the
+fact. Measured, not estimated (7 faults, 1638 simulated seconds):
 
-* `maintenance.alert` events carrying the signal evidence that produced them,
-  so a finding is auditable rather than trusted.
+```
+detector                 recall   mean latency  false positives   FP/hour
+ewma_drift                 71%         42.0 s              190   417.67
+isolation_forest           43%        171.6 s               29    63.75
+multivariate_residual      14%        405.7 s                0     0.00
+rolling_zscore             71%         48.6 s              181   397.89
+static_threshold           57%         58.1 s               36    79.14
+```
+
+The naive baseline has a *lower* false-positive rate than the two stages
+above it -- it watches five hand-picked signals, while they sweep every
+continuous sensor including actuators with large, entirely normal duty-cycle
+swings. That trade-off, and a real bug it exposed (two monotonic counters
+and a binary flag were being fed to statistical detectors structurally
+unable to score them, fixed by exclusion, not by tuning), are recorded in
+full in [`projects/fabpredict/README.md`](projects/fabpredict/README.md#reading-the-comparison-table-honestly).
+
+* `maintenance.alert` events carrying the signal evidence that produced
+  them, published for real and validated against the shipped schema
+  (953 events from the run above, 1938 checks, zero failures).
 * Composite health score, documented as a heuristic aggregate and **not** a
   validated remaining-useful-life estimate.
-* Historical replay from a recorded log.
+* 7 test suites (`projects/fabpredict/tests/`, stdlib `unittest`), 44 test
+  methods in total.
 
-**Done when** each detector has measured latency and false-positive numbers on
-labelled runs, and the staged comparison shows what each stage actually bought.
+**Not done:** historical replay beyond reading a static NDJSON log (there is
+no live/streaming mode), and no consumer for `maintenance.alert` on the
+FabControl side yet -- the producer is built and tested, the loop back to
+FabControl is not wired.
+
+**Done when** each detector has measured latency and false-positive numbers
+on a labelled run, and the staged comparison shows what each stage actually
+bought -- all true as of this phase closing, including the part where the
+comparison's honest answer is "broader coverage costs more false positives,"
+not a tidy monotonic improvement.
 
 ## Phase 5 — FabCrypt ⬜
 

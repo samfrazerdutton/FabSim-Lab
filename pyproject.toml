@@ -19,10 +19,13 @@ license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "Sam Frazer-Dutton" }]
 
-# Deliberately empty: nothing that currently exists needs a runtime
-# dependency. FabPredict (Phase 4) will add numpy here, and the dashboard
-# backend (Phase 7) will add fastapi and uvicorn.
-dependencies = []
+# numpy added for FabPredict (Phase 4): its detectors need vectorized math
+# and FabPredict's isolation forest needs an ndarray to split on, and
+# nothing before this phase needed a runtime dependency at all. The
+# dashboard backend (Phase 7) will add fastapi and uvicorn.
+dependencies = [
+    "numpy==2.4.4",
+]
 
 [project.optional-dependencies]
 # Exact pins, so CI and a developer machine run the same binaries.
@@ -43,7 +46,7 @@ Repository = "https://github.com/samfrazerdutton/FabSim-Lab"
 line-length = 100
 target-version = "py311"
 # Only directories that actually contain Python. The C++ tree has none.
-src = ["scripts", "tests"]
+src = ["scripts", "tests", "projects/fabpredict/src", "projects/fabpredict/tests"]
 exclude = ["build", "build-*", "runs", ".venv"]
 
 [tool.ruff.lint]
@@ -83,8 +86,9 @@ indent-style = "space"
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.11"
-files = ["scripts", "tests"]
+files = ["scripts", "tests", "projects/fabpredict/src", "projects/fabpredict/tests"]
 exclude = ["build", "build-.*", "runs"]
+mypy_path = "projects/fabpredict/src"
 
 # Not --strict. These are tools, not a library with an API contract, and
 # demanding full annotation coverage on a 40-line script buys nothing. What is

@@ -20,7 +20,7 @@ builds, executes and has tests that pass.
 |---|---|---|---|
 | 1 | **FabTwin** — equipment digital twin | ✅ **working** | Coupled physics, closed-loop control, cluster-tool scheduling, fault injection, full event stream. 5 test suites. |
 | 2 | **WaferVision** — GPU defect detection | ✅ **working** (CPU path; CUDA not yet written) | Full inspection pipeline, synthetic generator driven by FabTwin's per-zone process result, demonstrated end to end against a real lot. 4 test suites. |
-| 3 | **FabPredict** — predictive maintenance | 🔲 **not started** | — |
+| 3 | **FabPredict** — predictive maintenance | ✅ **working** | Five staged detectors, scored on detection latency and false-positive rate against a real fault-injected lot. 7 test suites. |
 | 4 | **FabControl** — equipment control simulator | ✅ **working** | Equipment state machine, interlocks, controller, fault/recovery/e-stop handling, C++/Rust differential oracle, demo. 3 test suites. |
 | 5 | **FabCrypt** — encrypted analytics (CKKS) | 🔲 **not started** | Integration target surveyed (see below); no code. |
 | — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus. 5 test suites. |
@@ -97,7 +97,7 @@ flowchart TB
         CONTROL["state machine · interlocks<br/>command admission"]
     end
     VISION["<b>WaferVision ✅</b><br/>CPU done · CUDA not yet<br/>defect detection"]
-    PREDICT["FabPredict 🔲<br/>anomaly detection<br/>health scoring"]
+    PREDICT["<b>FabPredict ✅</b><br/>5 staged detectors<br/>health scoring"]
     CRYPT["FabCrypt 🔲<br/>CKKS aggregate<br/>across facilities"]
     DASH["dashboard 🔲"]
 
@@ -118,7 +118,7 @@ flowchart TB
     style twin fill:#e8f4ea,stroke:#2d6a4f
     style control fill:#e8f4ea,stroke:#2d6a4f
     style VISION fill:#e8f4ea,stroke:#2d6a4f
-    style PREDICT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style PREDICT fill:#e8f4ea,stroke:#2d6a4f
     style CRYPT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style DASH fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
 ```
@@ -131,7 +131,9 @@ through a controller — that rewiring is still open, not yet done. WaferVision
 receives a wafer's identity and process result through `TOOL`'s inspection
 hook directly, not by subscribing to the bus — it never parses
 `wafer.process_event` itself, which is why that edge points at `VISION`
-rather than from `BUS`.
+rather than from `BUS`. `PREDICT -->|alerts| CONTROL` is also a target
+design, not yet wired: FabPredict publishes real `maintenance.alert`
+events, but nothing in FabControl consumes them yet.
 
 Full detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -246,13 +248,39 @@ warm-up procedure, and transfer time separately from kernel time. Any benchmark
 that cannot run on available hardware will be marked pending, not estimated.
 Target GPU: RTX 2060 Max-Q, 6 GiB, sm_75, CUDA 13.2.
 
-### 3. FabPredict — predictive maintenance 🔲
+### 3. FabPredict — predictive maintenance ✅
 
-**Planned.** Consumes `equipment.telemetry` and `equipment.state_change`;
-emits `maintenance.alert`. Staged from reliable to complex: static thresholds,
-rolling z-score, EWMA drift, then isolation forest and a multivariate residual
-model — each a real step up in capability, with false-positive rate and
-detection latency measured against FabTwin's ground-truth fault manifest.
+Reads `equipment.telemetry` from a real NDJSON log (in-process `EventBus`
+subscription or offline from the log — both are valid per the event
+contract); emits real `maintenance.alert` events. Five detectors, staged
+reliable to complex: static threshold, rolling z-score, EWMA drift,
+isolation forest (implemented from scratch in numpy — see
+[ADR 0005](docs/DESIGN_DECISIONS/0005-isolation-forest-from-scratch.md)),
+and a multivariate residual model purpose-built for the correlated
+pump-health signals (vibration, rotor speed, motor current) three
+independent thresholds cannot see.
+
+Measured against a real fault-injected lot (7 faults, 1638 s), not
+estimated:
+
+```
+detector                 recall   mean latency  false positives   FP/hour
+ewma_drift                 71%         42.0 s              190   417.67
+isolation_forest           43%        171.6 s               29    63.75
+multivariate_residual      14%        405.7 s                0     0.00
+rolling_zscore             71%         48.6 s              181   397.89
+static_threshold           57%         58.1 s               36    79.14
+```
+
+The naive `static_threshold` baseline has a *lower* false-positive rate than
+the two detectors staged above it — because it watches five hand-picked
+signals while they sweep every continuous sensor, including actuator
+signals with large, entirely normal duty-cycle swings a point-anomaly
+detector cannot distinguish from a fault. That trade-off, and a genuine bug
+it exposed (two monotonic counters and a binary flag were being fed to
+statistical detectors that cannot meaningfully score them, fixed by
+excluding them on that structural basis, not by tuning thresholds), are
+recorded in [`projects/fabpredict/README.md`](projects/fabpredict/README.md#reading-the-comparison-table-honestly).
 
 The `maintenance_alert` schema already requires every alert to carry the
 **signal evidence** that produced it, so a finding can be audited rather than
@@ -320,7 +348,7 @@ guarantees privacy.
 | Parallel CPU | **OpenMP** (optional, detected) | fair multi-threaded CPU baseline |
 | Build | **CMake 3.22+** | CPU-only by default; CUDA opt-in |
 | Differential oracle | **Rust** (FabControl's state machine, re-implemented independently) | catches transcription errors a single implementation's own tests cannot; never linked, links into nothing |
-| ML / analysis | **Python 3.12** (planned) | the right tool; pinned and locked |
+| ML / analysis | **Python 3.11+**, numpy | FabPredict's detectors, including a from-scratch isolation forest (ADR 0005) |
 | Cryptography | **CKKS** via GPU-Resident-Library / OpenFHE | real homomorphic arithmetic, never substituted |
 | Dashboard | **React + TypeScript + FastAPI** (planned) | |
 | C++ dependencies | **none** | [ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md) |
@@ -407,7 +435,7 @@ shared/              the cross-project contract
 projects/
   fabtwin/           ✅ the digital twin
   wafervision/       ✅ the inspection pipeline (CPU path)
-  fabpredict/        🔲 scaffolded, empty
+  fabpredict/        ✅ the staged detectors (Python)
   fabcontrol/        ✅ the equipment controller
   fabcrypt/          🔲 scaffolded, empty
 docs/
@@ -512,8 +540,8 @@ one corrupted field is detected and the test exits non-zero.
 was verified, and the next concrete tasks.
 
 Near term, in order: WaferVision's CUDA kernels (the CPU path is done and
-tested; GPU acceleration is the open part) → FabPredict → FabCrypt → unified
-dashboard. FabControl and WaferVision's CPU path are both done.
+tested; GPU acceleration is the open part) → FabCrypt → unified dashboard.
+FabControl, WaferVision's CPU path, and FabPredict are all done.
 
 ## Contributing & security
 

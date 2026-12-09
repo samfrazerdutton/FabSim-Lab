@@ -28,7 +28,7 @@ flowchart TB
         TWIN["<b>FabTwin ✅</b><br/>equipment.telemetry<br/>wafer.process_event"]
         CTRL["<b>FabControl ✅</b><br/>equipment.state_change<br/>equipment.telemetry"]
         VIS["<b>WaferVision ✅</b><br/>inspection.result<br/>defect.statistics"]
-        PRED["FabPredict 🔲<br/>maintenance.alert"]
+        PRED["<b>FabPredict ✅</b><br/>maintenance.alert"]
         FAC["facility nodes 🔲<br/>analytics.encrypted_request"]
     end
 
@@ -36,7 +36,7 @@ flowchart TB
 
     subgraph consumers ["Consumers"]
         VIS2["WaferVision 🔲<br/>reads wafer.process_event"]
-        PRED2["FabPredict 🔲<br/>reads telemetry + state_change"]
+        PRED2["<b>FabPredict ✅</b><br/>reads telemetry<br/>(state_change not yet used)"]
         CRYPT["FabCrypt 🔲<br/>reads defect.statistics"]
         DASH["dashboard 🔲"]
         REPLAY["replay / regression ✅<br/>NdjsonFileReader"]
@@ -59,6 +59,8 @@ flowchart TB
     style TWIN fill:#e8f4ea,stroke:#2d6a4f
     style CTRL fill:#e8f4ea,stroke:#2d6a4f
     style VIS fill:#e8f4ea,stroke:#2d6a4f
+    style PRED fill:#e8f4ea,stroke:#2d6a4f
+    style PRED2 fill:#e8f4ea,stroke:#2d6a4f
     style BUS fill:#e8f4ea,stroke:#2d6a4f
     style REPLAY fill:#e8f4ea,stroke:#2d6a4f
 ```
@@ -137,7 +139,7 @@ Seven payload types, each with its own schema:
 | `equipment.state_change` | FabControl | FabTwin, FabPredict, dashboard | ✅ |
 | `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard | ✅ |
 | `defect.statistics` | WaferVision | FabCrypt, dashboard | ✅ |
-| `maintenance.alert` | FabPredict | FabControl, dashboard | 🔲 schema only |
+| `maintenance.alert` | FabPredict | FabControl, dashboard | ✅ |
 | `analytics.encrypted_request` | facility nodes | FabCrypt | 🔲 schema only |
 
 ### Versioning
@@ -291,9 +293,9 @@ built. They are the points at which the next four projects attach.
 | Seam | Mechanism | Status |
 |---|---|---|
 | FabTwin → WaferVision | `ClusterTool::set_inspection_hook(fn)` — receives the wafer identity and its **per-zone** process result, so an inspector can place process-signature defects where the physics says they belong instead of scattering them at random | ✅ built and demonstrated end to end (`wafervision_demo`) |
-| FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ exists |
+| FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ built and demonstrated against a real fault-injected lot |
 | FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus | ✅ built and demonstrated end to end; `ClusterTool`'s own scheduler does not yet issue its commands through a controller |
-| FabPredict → FabControl | `maintenance.alert` events | 🔲 schema only |
+| FabPredict → FabControl | `maintenance.alert` events | ✅ producer exists and is tested; no consumer yet |
 | WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | ✅ producer exists and is tested; no consumer yet |
 
 ### Ground truth stays outside the data
@@ -375,13 +377,19 @@ necessity. The CPU path above is complete and tested; CUDA kernels are not yet
 written -- see the project README for what that means for the "cpu_scalar"
 backend label every current result carries.
 
-### FabPredict 🔲
+### FabPredict ✅
 
-Staged detectors — static threshold, rolling z-score, EWMA drift, isolation
-forest, multivariate residual — each scored on detection latency and
-false-positive rate against the ground-truth manifest. The `maintenance_alert`
-schema already requires every alert to carry the **signal evidence** that
-produced it, so a finding can be audited rather than trusted.
+Built in Phase 4 ([ROADMAP](../ROADMAP.md#phase-4--fabpredict-), real numbers
+and the bug they exposed in
+[`projects/fabpredict/README.md`](../projects/fabpredict/README.md)). Staged
+detectors — static threshold, rolling z-score, EWMA drift, isolation forest
+(from scratch, [ADR 0005](DESIGN_DECISIONS/0005-isolation-forest-from-scratch.md)),
+multivariate residual — each scored on detection latency and false-positive
+rate against a real fault-injected lot's ground-truth manifest, which no
+detector sees: `evaluate.py` reads it only to score findings after the fact.
+The `maintenance_alert` schema already requires every alert to carry the
+**signal evidence** that produced it, so a finding can be audited rather
+than trusted.
 
 ### FabCrypt 🔲
 

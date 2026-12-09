@@ -11,11 +11,11 @@ estimated, extrapolated or projected.
 |---|---|
 | FabTwin simulation throughput | ✅ measured (below) |
 | Build and test wall clock | ✅ measured (below) |
+| FabPredict detection latency and false-positive rate | ✅ measured (below) |
 | WaferVision CPU filter / threshold / morphology | ⬜ **pending** — code exists and times each stage internally (`InspectionOutcome::timing_ms`), but is not yet in a dedicated benchmark harness meeting the methodology below |
 | WaferVision CUDA kernels versus CPU | ⬜ **pending** — no CUDA code |
 | Host-to-device and device-to-host transfer | ⬜ **pending** — no code |
 | Connected-component labelling, CPU versus GPU | ⬜ **pending** — no code |
-| FabPredict detection latency and false-positive rate | ⬜ **pending** — no code |
 | FabCrypt CKKS encrypt / add / multiply / decrypt | ⬜ **pending** — no code |
 | FabCrypt CPU versus GPU backend | ⬜ **pending** — no code |
 | Event serialization throughput | ⬜ pending |
@@ -160,6 +160,40 @@ Same platform as above.
 
 A sub-second test suite is a deliberate property, not an accident: a suite that
 takes a minute stops being run on every change.
+
+---
+
+## Measured: FabPredict detection latency and false-positive rate
+
+**Workload** — `projects/fabtwin/config/faults_demo.json`: the same 7-fault,
+25-wafer, two-chamber lot used throughout this repository, seed 20261208,
+1638.25 simulated seconds. Five detectors (`static_threshold`,
+`rolling_zscore`, `ewma_drift`, `isolation_forest`, `multivariate_residual`)
+scored against the run's real fault manifest by `fabpredict.evaluate`;
+ground truth is read only by the scoring step, never by a detector.
+
+| Detector | Recall | Mean latency | False positives | FP/hour |
+|---|---|---|---|---|
+| `static_threshold` | 57% | 58.1 s | 36 | 79.14 |
+| `rolling_zscore` | 71% | 48.6 s | 181 | 397.89 |
+| `ewma_drift` | 71% | 42.0 s | 190 | 417.67 |
+| `isolation_forest` | 43% | 171.6 s | 29 | 63.75 |
+| `multivariate_residual` | 14% | 405.7 s | 0 | 0.00 |
+
+**Not a monotonic improvement, and that is the real result.** The naive
+baseline has a *lower* false-positive rate than the two stages immediately
+above it in sophistication. Why, and the real bug this measurement exposed
+(two monotonic counters and a binary flag being fed to detectors structurally
+unable to score them), are explained in
+[`projects/fabpredict/README.md`](../projects/fabpredict/README.md#reading-the-comparison-table-honestly) —
+restated here only as a reminder not to read this table as a simple ranking.
+
+**Method** — a single run, not interleaved repetitions: this is a
+deterministic, seeded simulation feeding deterministic detector code, so
+(unlike the wall-clock numbers elsewhere in this document) there is no
+run-to-run variance to average out. Re-running the exact command in the
+Quick Start of `projects/fabpredict/README.md` reproduces this table
+exactly.
 
 ---
 
