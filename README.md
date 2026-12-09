@@ -674,7 +674,8 @@ backend plus its first 3 views are all done.
 
 ## Contributing & security
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md)
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) ·
+[`CHANGELOG.md`](CHANGELOG.md)
 
 ## License
 

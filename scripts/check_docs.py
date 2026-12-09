@@ -36,6 +36,7 @@ REQUIRED_DOCS = [
     "SECURITY.md",
     "ROADMAP.md",
     "NEXT_SESSION.md",
+    "CHANGELOG.md",
     "docs/ARCHITECTURE.md",
     "docs/SEMICONDUCTOR_PROCESS_OVERVIEW.md",
     "docs/HARDWARE_REQUIREMENTS.md",
