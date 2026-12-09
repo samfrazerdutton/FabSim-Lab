@@ -1,0 +1,94 @@
+{
+  "facility_id": "FAB-A",
+  "tool_id": "TOOL-A",
+  "run": {
+    "seed": 20261208,
+    "dt_s": 0.05,
+    "telemetry_interval_s": 1.0,
+    "max_sim_time_s": 1800.0
+  },
+  "lot": {
+    "id": "LOT-A1",
+    "size": 3,
+    "recipe_id": "oxide_etch_v3"
+  },
+  "recipes": {
+    "oxide_etch_v3": {
+      "target_thickness_nm": 500.0,
+      "spec_thickness_tolerance_pct": 3.0,
+      "spec_nonuniformity_pct": 2.5,
+      "steps": [
+        {
+          "name": "stabilize",
+          "duration_s": 5.0,
+          "pressure_target_pa": 2.67,
+          "gas_flow_sccm": 200.0,
+          "rf_power_w": 0.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": false,
+          "max_stabilize_s": 30.0
+        },
+        {
+          "name": "main_etch",
+          "duration_s": 55.1,
+          "pressure_target_pa": 2.67,
+          "gas_flow_sccm": 200.0,
+          "rf_power_w": 1500.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": true,
+          "max_stabilize_s": 25.0
+        },
+        {
+          "name": "overetch",
+          "duration_s": 8.0,
+          "pressure_target_pa": 4.0,
+          "gas_flow_sccm": 150.0,
+          "rf_power_w": 900.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": true,
+          "max_stabilize_s": 15.0
+        }
+      ]
+    }
+  },
+  "chambers": {
+    "ETCH-01": {
+      "module_type": "plasma_etch",
+      "vacuum": {
+        "chamber_volume_m3": 0.05,
+        "turbo_speed_m3_s": 1.2,
+        "rough_speed_m3_s": 0.012,
+        "base_pressure_pa": 0.0001,
+        "leak_rate_pa_m3_s": 2e-06
+      },
+      "thermal": {
+        "coolant_temperature_k": 293.15,
+        "wall_temperature_k": 333.15
+      },
+      "rate": {
+        "reference_rate_nm_min": 500.0,
+        "radial_zones": 9
+      },
+      "initial_pump_wear": 0.05
+    }
+  },
+  "loadlocks": {
+    "LL-01": {
+      "volume_m3": 0.004,
+      "rough_speed_m3_s": 0.01
+    },
+    "LL-02": {
+      "volume_m3": 0.004,
+      "rough_speed_m3_s": 0.01
+    }
+  },
+  "robot": {
+    "equipment_id": "ROBOT-01",
+    "base_move_s": 3.2,
+    "align_s": 1.1
+  },
+  "faults": []
+}

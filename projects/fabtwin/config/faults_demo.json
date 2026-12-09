@@ -1,0 +1,178 @@
+{
+  "facility_id": "FAB-A",
+  "tool_id": "TOOL-A",
+  "run": {
+    "seed": 20261208,
+    "dt_s": 0.05,
+    "telemetry_interval_s": 1.0,
+    "max_sim_time_s": 2400.0
+  },
+  "lot": {
+    "id": "LOT-A3",
+    "size": 25,
+    "recipe_id": "oxide_etch_v3"
+  },
+  "recipes": {
+    "oxide_etch_v3": {
+      "target_thickness_nm": 500.0,
+      "spec_thickness_tolerance_pct": 3.0,
+      "spec_nonuniformity_pct": 2.5,
+      "steps": [
+        {
+          "name": "stabilize",
+          "duration_s": 5.0,
+          "pressure_target_pa": 2.67,
+          "gas_flow_sccm": 200.0,
+          "rf_power_w": 0.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": false,
+          "max_stabilize_s": 30.0
+        },
+        {
+          "name": "main_etch",
+          "duration_s": 55.1,
+          "pressure_target_pa": 2.67,
+          "gas_flow_sccm": 200.0,
+          "rf_power_w": 1500.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": true,
+          "max_stabilize_s": 25.0
+        },
+        {
+          "name": "overetch",
+          "duration_s": 8.0,
+          "pressure_target_pa": 4.0,
+          "gas_flow_sccm": 150.0,
+          "rf_power_w": 900.0,
+          "chuck_setpoint_k": 338.15,
+          "he_pressure_pa": 1333.0,
+          "plasma_on": true,
+          "max_stabilize_s": 15.0
+        }
+      ]
+    }
+  },
+  "chambers": {
+    "ETCH-01": {
+      "module_type": "plasma_etch",
+      "vacuum": {
+        "chamber_volume_m3": 0.05,
+        "turbo_speed_m3_s": 1.2,
+        "rough_speed_m3_s": 0.012,
+        "base_pressure_pa": 0.0001,
+        "leak_rate_pa_m3_s": 2e-06
+      },
+      "thermal": {
+        "coolant_temperature_k": 293.15,
+        "wall_temperature_k": 333.15
+      },
+      "rate": {
+        "reference_rate_nm_min": 500.0,
+        "radial_zones": 9
+      },
+      "initial_pump_wear": 0.05
+    },
+    "ETCH-02": {
+      "module_type": "plasma_etch",
+      "vacuum": {
+        "chamber_volume_m3": 0.05,
+        "turbo_speed_m3_s": 1.2,
+        "rough_speed_m3_s": 0.012,
+        "base_pressure_pa": 0.0001,
+        "leak_rate_pa_m3_s": 2.4e-06
+      },
+      "thermal": {
+        "coolant_temperature_k": 293.15,
+        "wall_temperature_k": 333.15
+      },
+      "rate": {
+        "reference_rate_nm_min": 500.0,
+        "radial_zones": 9
+      },
+      "initial_pump_wear": 0.12
+    }
+  },
+  "loadlocks": {
+    "LL-01": {
+      "volume_m3": 0.004,
+      "rough_speed_m3_s": 0.01
+    },
+    "LL-02": {
+      "volume_m3": 0.004,
+      "rough_speed_m3_s": 0.01
+    }
+  },
+  "robot": {
+    "equipment_id": "ROBOT-01",
+    "base_move_s": 3.2,
+    "align_s": 1.1
+  },
+  "faults": [
+    {
+      "label": "etch01_pump_bearing_wear",
+      "kind": "pump_bearing_wear",
+      "profile": "ramp",
+      "equipment_id": "ETCH-01",
+      "start_s": 60.0,
+      "ramp_s": 1200.0,
+      "magnitude": 0.55
+    },
+    {
+      "label": "etch01_heater_decay",
+      "kind": "heater_degradation",
+      "profile": "ramp",
+      "equipment_id": "ETCH-01",
+      "start_s": 200.0,
+      "ramp_s": 500.0,
+      "magnitude": 0.45
+    },
+    {
+      "label": "etch02_slow_leak",
+      "kind": "chamber_leak",
+      "profile": "ramp",
+      "equipment_id": "ETCH-02",
+      "start_s": 350.0,
+      "ramp_s": 600.0,
+      "magnitude": 0.02
+    },
+    {
+      "label": "etch01_throttle_hunting",
+      "kind": "throttle_oscillation",
+      "profile": "recurring",
+      "equipment_id": "ETCH-01",
+      "start_s": 600.0,
+      "period_s": 150.0,
+      "duty_s": 60.0,
+      "magnitude": 0.03
+    },
+    {
+      "label": "etch02_mfc_drift",
+      "kind": "mfc_calibration_drift",
+      "profile": "ramp",
+      "equipment_id": "ETCH-02",
+      "start_s": 800.0,
+      "ramp_s": 300.0,
+      "magnitude": 0.12
+    },
+    {
+      "label": "robot_slowdown",
+      "kind": "robot_slowdown",
+      "profile": "step",
+      "equipment_id": "ROBOT-01",
+      "start_s": 1000.0,
+      "magnitude": 0.35
+    },
+    {
+      "label": "etch02_pressure_gauge_bias",
+      "kind": "sensor_degradation",
+      "profile": "ramp",
+      "equipment_id": "ETCH-02",
+      "target": "chamber_pressure",
+      "start_s": 1150.0,
+      "ramp_s": 200.0,
+      "magnitude": 0.25
+    }
+  ]
+}

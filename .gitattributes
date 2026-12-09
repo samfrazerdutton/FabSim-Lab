@@ -1,0 +1,15 @@
+# The reference build environment is WSL Ubuntu while the working tree lives on
+# an NTFS volume (ADR 0001). Normalizing to LF in the repository and checking
+# out LF keeps shell scripts executable under WSL and keeps the NDJSON golden
+# files byte-identical across both sides of the /mnt/c boundary.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.pgm  binary
+*.ppm  binary
+*.ico  binary
+*.pdf  binary
+
+# Golden files compared byte-for-byte by the regression tests.
+datasets/examples/** -text
