@@ -14,6 +14,20 @@ namespace {
     throw std::invalid_argument("fabsim/events: " + msg);
 }
 
+// Producer names are a separate, lowercase namespace from the facility/
+// equipment identifier pattern (which is uppercase) -- "fabtwin", not
+// "FABTWIN". Kept intentionally small and distinct from is_valid_identifier
+// rather than relaxing that pattern to cover both cases.
+bool is_valid_producer_name(const std::string& s) {
+    if (s.empty() || s.size() > 32) return false;
+    auto is_lower_alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    if (!(s[0] >= 'a' && s[0] <= 'z')) return false;
+    for (char c : s) {
+        if (!is_lower_alnum(c) && c != '_') return false;
+    }
+    return true;
+}
+
 void require_identifier(const std::string& value, const char* field) {
     if (!is_valid_identifier(value)) {
         invalid(std::string(field) + " '" + value +
@@ -195,6 +209,10 @@ Json Envelope::to_json() const {
     if (sim_time_s < 0.0) invalid("sim_time_s must be non-negative");
     if (sequence < 0) invalid("sequence must be non-negative");
     if (!payload.is_object()) invalid("payload must be a JSON object");
+    if (!is_valid_producer_name(producer)) {
+        invalid("producer '" + producer +
+                "' does not match the schema pattern ^[a-z][a-z0-9_]{0,31}$");
+    }
 
     Json j = Json::object();
     j["schema_version"] = schema_version;
@@ -205,6 +223,7 @@ Json Envelope::to_json() const {
     j["facility_id"] = facility_id;
     if (!equipment_id.empty()) j["equipment_id"] = equipment_id;
     j["sequence"] = sequence;
+    j["producer"] = producer;
     j["payload"] = payload;
     return j;
 }
@@ -224,6 +243,7 @@ Envelope Envelope::from_json(const Json& j) {
     e.facility_id = j.at("facility_id").as_string();
     e.equipment_id = j.string_or("equipment_id", "");
     e.sequence = j.at("sequence").as_int();
+    e.producer = j.at("producer").as_string();
     e.payload = j.at("payload");
     return e;
 }
@@ -309,6 +329,127 @@ Json WaferEventPayload::to_json() const {
         j["process_result"] = r;
     }
     if (!abort_reason.empty()) j["abort_reason"] = abort_reason;
+    return j;
+}
+
+namespace {
+
+bool one_of(const std::string& value, std::initializer_list<const char*> allowed) {
+    for (const char* a : allowed) {
+        if (value == a) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+Json InspectionResultPayload::to_json() const {
+    require_identifier(wafer_id, "wafer_id");
+    if (!lot_id.empty()) require_identifier(lot_id, "lot_id");
+    if (image.width < 1 || image.height < 1)
+        invalid("image.width and image.height must be positive");
+    if (!one_of(image.source, {"synthetic_generator", "file", "fabtwin_stream"})) {
+        invalid("image.source '" + image.source + "' is not one of the schema's enum values");
+    }
+    if (!backend.empty() && !one_of(backend, {"cpu_scalar", "cpu_openmp", "cuda"})) {
+        invalid("backend '" + backend + "' is not one of the schema's enum values");
+    }
+    if (!one_of(disposition, {"pass", "review", "reject"})) {
+        invalid("disposition '" + disposition + "' is not one of the schema's enum values");
+    }
+    if (timing_ms.empty()) invalid("inspection result needs at least one timing_ms entry");
+
+    Json j = Json::object();
+    j["wafer_id"] = wafer_id;
+    if (!lot_id.empty()) j["lot_id"] = lot_id;
+
+    Json img = Json::object();
+    img["width"] = static_cast<std::int64_t>(image.width);
+    img["height"] = static_cast<std::int64_t>(image.height);
+    img["source"] = image.source;
+    if (!image.path.empty()) img["path"] = image.path;
+    j["image"] = img;
+
+    if (!backend.empty()) j["backend"] = backend;
+
+    Json defect_arr = Json::array();
+    for (const InspectionDefect& d : defects) {
+        if (!one_of(d.klass, {"scratch", "particle", "surface_irregularity", "pattern_anomaly",
+                              "missing_region", "unclassified"})) {
+            invalid("defect class '" + d.klass + "' is not one of the schema's enum values");
+        }
+        if (d.area_px < 1) invalid("defect area_px must be positive");
+        if (d.confidence < 0.0 || d.confidence > 1.0) invalid("defect confidence must be 0..1");
+
+        Json dj = Json::object();
+        dj["defect_id"] = static_cast<std::int64_t>(d.defect_id);
+        dj["class"] = d.klass;
+        Json centroid = Json::array();
+        centroid.push_back(d.centroid_x_px);
+        centroid.push_back(d.centroid_y_px);
+        dj["centroid_px"] = centroid;
+        Json bbox = Json::array();
+        bbox.push_back(static_cast<std::int64_t>(d.bbox_x_px));
+        bbox.push_back(static_cast<std::int64_t>(d.bbox_y_px));
+        bbox.push_back(static_cast<std::int64_t>(d.bbox_w_px));
+        bbox.push_back(static_cast<std::int64_t>(d.bbox_h_px));
+        dj["bbox_px"] = bbox;
+        dj["area_px"] = static_cast<std::int64_t>(d.area_px);
+        if (d.has_elongation) dj["elongation"] = d.elongation;
+        if (d.has_mean_intensity) dj["mean_intensity"] = d.mean_intensity;
+        dj["confidence"] = d.confidence;
+        if (d.has_radial_zone) dj["radial_zone"] = static_cast<std::int64_t>(d.radial_zone);
+        defect_arr.push_back(dj);
+    }
+    j["defects"] = defect_arr;
+    j["disposition"] = disposition;
+
+    Json timing = Json::object();
+    for (const auto& [name, ms] : timing_ms) {
+        if (ms < 0.0) invalid("timing_ms['" + name + "'] must be non-negative");
+        timing[name] = ms;
+    }
+    j["timing_ms"] = timing;
+    return j;
+}
+
+Json DefectStatisticsPayload::to_json() const {
+    if (window_start_sim_time_s < 0.0 || window_end_sim_time_s < 0.0) {
+        invalid("defect statistics window times must be non-negative");
+    }
+    if (wafers_inspected < 0) invalid("wafers_inspected must be non-negative");
+    if (metrics.empty()) invalid("defect statistics needs at least one metric");
+
+    Json j = Json::object();
+    Json window = Json::object();
+    window["start_sim_time_s"] = window_start_sim_time_s;
+    window["end_sim_time_s"] = window_end_sim_time_s;
+    if (!window_lot_id.empty()) window["lot_id"] = window_lot_id;
+    j["window"] = window;
+    j["wafers_inspected"] = wafers_inspected;
+
+    Json metrics_obj = Json::object();
+    for (const auto& [name, value] : metrics)
+        metrics_obj[name] = value;
+    j["metrics"] = metrics_obj;
+
+    if (!defects_by_class.empty()) {
+        Json by_class = Json::object();
+        for (const auto& [name, count] : defects_by_class) {
+            if (count < 0) invalid("defects_by_class['" + name + "'] must be non-negative");
+            by_class[name] = count;
+        }
+        j["defects_by_class"] = by_class;
+    }
+
+    if (!radial_density.empty()) {
+        Json density = Json::array();
+        for (double v : radial_density) {
+            if (v < 0.0) invalid("radial_density entries must be non-negative");
+            density.push_back(v);
+        }
+        j["radial_density"] = density;
+    }
     return j;
 }
 

@@ -226,7 +226,9 @@ FABSIM_TEST(ndjson_reader_reports_the_failing_line_number) {
         std::fputs("{\"schema_version\":\"1.0.0\",\"event_type\":\"equipment.telemetry\",", f);
         std::fputs("\"event_id\":\"00000000000000000000000000000000\",", f);
         std::fputs("\"timestamp_utc\":\"2026-12-08T00:00:00.000000Z\",\"sim_time_s\":0,", f);
-        std::fputs("\"facility_id\":\"FAB-A\",\"sequence\":0,\"payload\":{}}\n", f);
+        std::fputs(
+            "\"facility_id\":\"FAB-A\",\"sequence\":0,\"producer\":\"fabtwin\",\"payload\":{}}\n",
+            f);
         std::fputs("\n", f);            // blank lines are skipped
         std::fputs("{not json}\n", f);  // line 3
         std::fclose(f);

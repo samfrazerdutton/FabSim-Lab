@@ -19,7 +19,7 @@ builds, executes and has tests that pass.
 | # | Project | Status | What exists today |
 |---|---|---|---|
 | 1 | **FabTwin** — equipment digital twin | ✅ **working** | Coupled physics, closed-loop control, cluster-tool scheduling, fault injection, full event stream. 5 test suites. |
-| 2 | **WaferVision** — GPU defect detection | 🔲 **not started** | — |
+| 2 | **WaferVision** — GPU defect detection | ✅ **working** (CPU path; CUDA not yet written) | Full inspection pipeline, synthetic generator driven by FabTwin's per-zone process result, demonstrated end to end against a real lot. 4 test suites. |
 | 3 | **FabPredict** — predictive maintenance | 🔲 **not started** | — |
 | 4 | **FabControl** — equipment control simulator | ✅ **working** | Equipment state machine, interlocks, controller, fault/recovery/e-stop handling, C++/Rust differential oracle, demo. 3 test suites. |
 | 5 | **FabCrypt** — encrypted analytics (CKKS) | 🔲 **not started** | Integration target surveyed (see below); no code. |
@@ -27,7 +27,7 @@ builds, executes and has tests that pass.
 | — | Unified dashboard | 🔲 **not started** | — |
 | — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
 
-**Total: 13 test suites, 257 cases, 0 failures.** Verify with
+**Total: 17 test suites, 292 cases, 0 failures.** Verify with
 `scripts/run_tests.sh`.
 
 The sections below describe the whole intended platform, with the status of
@@ -96,7 +96,7 @@ flowchart TB
     subgraph control ["FabControl (✅ working)"]
         CONTROL["state machine · interlocks<br/>command admission"]
     end
-    VISION["WaferVision 🔲<br/>CUDA + CPU<br/>defect detection"]
+    VISION["<b>WaferVision ✅</b><br/>CPU done · CUDA not yet<br/>defect detection"]
     PREDICT["FabPredict 🔲<br/>anomaly detection<br/>health scoring"]
     CRYPT["FabCrypt 🔲<br/>CKKS aggregate<br/>across facilities"]
     DASH["dashboard 🔲"]
@@ -107,7 +107,7 @@ flowchart TB
     CONTROL -->|equipment.state_change| BUS
     VISION -->|"inspection.result<br/>defect.statistics"| BUS
     PREDICT -->|maintenance.alert| BUS
-    BUS --> VISION
+    TOOL -.->|"inspection hook<br/>(direct call, not the bus)"| VISION
     BUS --> PREDICT
     BUS --> DASH
     CONTROL <-->|commands| TOOL
@@ -117,7 +117,7 @@ flowchart TB
     style shared fill:#e8f4ea,stroke:#2d6a4f
     style twin fill:#e8f4ea,stroke:#2d6a4f
     style control fill:#e8f4ea,stroke:#2d6a4f
-    style VISION fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style VISION fill:#e8f4ea,stroke:#2d6a4f
     style PREDICT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style CRYPT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
     style DASH fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
@@ -127,7 +127,11 @@ Green is implemented and tested. Dashed grey is designed but not built. The
 `CONTROL <--> TOOL` edge is the target design: FabControl's `EquipmentController`
 already drives a real `fabtwin::Chamber` end to end (see its demo), but
 FabTwin's `ClusterTool` scheduler still calls the chamber directly rather than
-through a controller — that rewiring is still open, not yet done.
+through a controller — that rewiring is still open, not yet done. WaferVision
+receives a wafer's identity and process result through `TOOL`'s inspection
+hook directly, not by subscribing to the bus — it never parses
+`wafer.process_event` itself, which is why that edge points at `VISION`
+rather than from `BUS`.
 
 Full detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -145,7 +149,7 @@ git clone https://github.com/samfrazerdutton/FabSim-Lab.git
 cd FabSim-Lab
 
 scripts/build.sh                 # configure + build, Release, CPU-only
-scripts/run_tests.sh             # 13 suites, 257 cases
+scripts/run_tests.sh             # 17 suites, 292 cases
 scripts/demo.sh                  # the demonstration
 ```
 
@@ -211,17 +215,31 @@ Measured: healthy lot 25/25 within spec at 59.2 wafers/hour; the same lot with
 faults 14/25 at 54.9 wafers/hour. A healthy wafer lands at −0.1% deviation from
 its 500 nm target with 0.28% non-uniformity.
 
-### 2. WaferVision — GPU-accelerated defect detection 🔲
+### 2. WaferVision — defect detection ✅ (CPU path; CUDA not yet written)
 
-**Planned.** Wafer inspection: preprocessing, wafer-region segmentation, defect
-detection, connected-component labelling, classification, radial defect mapping
-and statistics.
+Wafer inspection pipeline: Otsu segmentation + connected components to find
+the wafer disk, deviation thresholding, morphological open, connected-
+component labelling, feature extraction (area, bbox, centroid, second-moment
+elongation), rule-based classification (scratch · particle ·
+surface_irregularity · missing_region), radial defect mapping (the same
+equal-area zone formula FabTwin's rate model uses, so a defect's zone means
+the same physical annulus), and aggregated statistics.
+
+A synthetic generator places defects according to FabTwin's real per-zone
+process result — zones that deviate further from the mean thickness get a
+higher defect probability — rather than scattering them uniformly at random,
+and an out-of-spec recipe always leaves a visible defect in its worst zone.
+`wafervision_demo` runs a real FabTwin lot through a real `ClusterTool` and
+inspects every wafer as it reaches `inspection_queued`, through the same
+`InspectionHook` seam documented in `docs/ARCHITECTURE.md`.
 
 Two decisions already made. First, **custom CUDA kernels compared against
 genuine CPU implementations**, not library calls relabelled as acceleration —
 which the absence of OpenCV on the development machine turns from a discipline
 into a necessity. Second, **its own image I/O** (PGM/PPM), keeping the
-zero-dependency rule.
+zero-dependency rule. Every result currently carries `backend: "cpu_scalar"`;
+no CUDA kernel exists yet, and none will be claimed until one actually
+executes successfully on the target GPU.
 
 Benchmarks will record hardware, build mode, input size, repetition count,
 warm-up procedure, and transfer time separately from kernel time. Any benchmark
@@ -241,18 +259,29 @@ The `maintenance_alert` schema already requires every alert to carry the
 trusted. The schema's `health_score` field is documented as a heuristic
 aggregate and explicitly **not** a validated remaining-useful-life estimate.
 
-### 4. FabControl — equipment control simulator 🔲
+### 4. FabControl — equipment control simulator ✅
 
-**Planned.** A nine-state deterministic equipment state machine
+A nine-state deterministic equipment state machine
 (`OFFLINE · INITIALIZING · IDLE · READY · PROCESSING · PAUSED · FAULT ·
 RECOVERY · EMERGENCY_STOP`), command admission, and simulated safety
-interlocks that application commands cannot bypass.
+interlocks evaluated inside the transition guard, so no application command
+can bypass one. `EquipmentController` drives a real `fabtwin::Chamber` end to
+end, through a load → start → process-to-completion → unload lifecycle
+demonstrated in `fabcontrol_demo`.
 
-Its boundary with FabTwin is already designed and is the reason `Chamber`
-deliberately does *not* decide whether it is allowed to process: the physics and
-the safety logic live in different components, because a simulator where the
-physics can bypass the interlocks teaches the wrong lesson. The
-`equipment_state_change` schema is written and includes `interlocks_violated`.
+Its boundary with FabTwin was designed before it was built, and is the reason
+`Chamber` deliberately does *not* decide whether it is allowed to process: the
+physics and the safety logic live in different components, because a
+simulator where the physics can bypass the interlocks teaches the wrong
+lesson. The transition relation is also implemented a second time,
+independently, in Rust, and used as a differential oracle: both
+implementations enumerate their complete transition table and a comparison
+test fails on any disagreement — currently 41472 / 41472 agree. See
+[ROADMAP.md](ROADMAP.md#phase-2--fabcontrol-) for the two real bugs this
+caught (a circular `wafer_present` dependency, a pressure interlock modeled
+as a band instead of a ceiling) and
+[ADR 0004](docs/DESIGN_DECISIONS/0004-rust-as-a-differential-oracle.md) for
+why the oracle is a separate implementation rather than a linked dependency.
 
 > **This is an educational simulator.** It will not connect to real
 > manufacturing equipment, and it will not contain anything that could bypass a
@@ -290,7 +319,7 @@ guarantees privacy.
 | GPU | **CUDA** (optional, detected) | custom kernels with measured CPU comparison |
 | Parallel CPU | **OpenMP** (optional, detected) | fair multi-threaded CPU baseline |
 | Build | **CMake 3.22+** | CPU-only by default; CUDA opt-in |
-| Safe state management | **Rust** (planned, FabControl) | where it earns its place, not for appearance |
+| Differential oracle | **Rust** (FabControl's state machine, re-implemented independently) | catches transcription errors a single implementation's own tests cannot; never linked, links into nothing |
 | ML / analysis | **Python 3.12** (planned) | the right tool; pinned and locked |
 | Cryptography | **CKKS** via GPU-Resident-Library / OpenFHE | real homomorphic arithmetic, never substituted |
 | Dashboard | **React + TypeScript + FastAPI** (planned) | |
@@ -377,7 +406,7 @@ shared/              the cross-project contract
   tests/             5 suites
 projects/
   fabtwin/           ✅ the digital twin
-  wafervision/       🔲 scaffolded, empty
+  wafervision/       ✅ the inspection pipeline (CPU path)
   fabpredict/        🔲 scaffolded, empty
   fabcontrol/        ✅ the equipment controller
   fabcrypt/          🔲 scaffolded, empty
@@ -411,8 +440,12 @@ $ scripts/run_tests.sh
 [build/bin/test_shared_events]             16 case(s), 0 failed, 0 assertion failure(s)
 [build/bin/test_shared_json]               17 case(s), 0 failed, 0 assertion failure(s)
 [build/bin/test_shared_rng]                16 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_wafervision_generator]      6 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_wafervision_image]          6 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_wafervision_inspector]      3 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_wafervision_pipeline]      20 case(s), 0 failed, 0 assertion failure(s)
 ---
-suites: 13 | cases: 257 | failed cases: 0 | assertion failures: 0
+suites: 17 | cases: 292 | failed cases: 0 | assertion failures: 0
 ```
 
 Clean build under `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
@@ -478,9 +511,9 @@ one corrupted field is detected and the test exits non-zero.
 [`NEXT_SESSION.md`](NEXT_SESSION.md) records exactly where work stopped, what
 was verified, and the next concrete tasks.
 
-Near term, in order: FabControl (state machine and interlocks, which FabTwin is
-already structured to accept) → WaferVision (CPU path first, then custom CUDA
-kernels with measured comparison) → FabPredict → FabCrypt → unified dashboard.
+Near term, in order: WaferVision's CUDA kernels (the CPU path is done and
+tested; GPU acceleration is the open part) → FabPredict → FabCrypt → unified
+dashboard. FabControl and WaferVision's CPU path are both done.
 
 ## Contributing & security
 

@@ -19,7 +19,7 @@ namespace fabsim {
 
 // Bumped per shared/schemas/v1/README.md rules. Producers stamp this; consumers
 // must reject a major version they do not implement.
-inline constexpr const char* kSchemaVersion = "1.0.0";
+inline constexpr const char* kSchemaVersion = "1.1.0";
 inline constexpr int kSchemaMajor = 1;
 
 enum class EventType {
@@ -55,6 +55,15 @@ struct Envelope {
     std::string facility_id;
     std::string equipment_id;  // empty means facility-level
     std::int64_t sequence = 0;
+    // Which Publisher emitted this (e.g. "fabtwin", "fabcontrol",
+    // "wafervision"). sequence is monotonic *per producer*, not per facility
+    // or per event_type -- several producers share one facility's event
+    // stream (FabTwin and FabControl both publish equipment.telemetry), so a
+    // consumer needs this field to know which sequence run a given event
+    // belongs to. Added when a second real producer (WaferVision) started
+    // sharing a bus with FabTwin and exposed that the invariant had no way
+    // to be checked externally without it.
+    std::string producer;
     Json payload = Json::object();
 
     Json to_json() const;
@@ -175,6 +184,57 @@ struct WaferEventPayload {
     double duration_s = 0.0;
     ProcessResult result;
     std::string abort_reason;
+
+    Json to_json() const;
+};
+
+// Matching inspection_result.schema.json. image_source is one of
+// "synthetic_generator", "file" or "fabtwin_stream" -- there is no real
+// inspection data path, and the schema's own description says so.
+struct InspectionImageInfo {
+    int width = 0;
+    int height = 0;
+    std::string source;
+    std::string path;  // optional
+};
+
+struct InspectionDefect {
+    int defect_id = 0;
+    std::string klass;  // the schema's "class"; renamed because class is a keyword
+    double centroid_x_px = 0.0;
+    double centroid_y_px = 0.0;
+    int bbox_x_px = 0, bbox_y_px = 0, bbox_w_px = 0, bbox_h_px = 0;
+    int area_px = 0;
+    bool has_elongation = false;
+    double elongation = 0.0;
+    bool has_mean_intensity = false;
+    double mean_intensity = 0.0;
+    double confidence = 0.0;
+    bool has_radial_zone = false;
+    int radial_zone = 0;
+};
+
+struct InspectionResultPayload {
+    std::string wafer_id;
+    std::string lot_id;  // optional
+    InspectionImageInfo image;
+    std::string backend;  // optional: cpu_scalar | cpu_openmp | cuda
+    std::vector<InspectionDefect> defects;
+    std::string disposition;  // pass | review | reject
+    std::vector<std::pair<std::string, double>> timing_ms;
+
+    Json to_json() const;
+};
+
+// Matching defect_statistics.schema.json.
+struct DefectStatisticsPayload {
+    double window_start_sim_time_s = 0.0;
+    double window_end_sim_time_s = 0.0;
+    std::string window_lot_id;  // optional
+    std::int64_t wafers_inspected = 0;
+    std::vector<std::pair<std::string, double>> metrics;  // required, at least one entry
+    std::vector<std::pair<std::string, std::int64_t>> defects_by_class;  // optional
+    std::vector<double> radial_density;                                  // optional
 
     Json to_json() const;
 };

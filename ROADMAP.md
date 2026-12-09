@@ -13,7 +13,7 @@ this is the plan.
 | **0** | Repository, versioned schemas, shared C++ foundation, build and test infrastructure | ✅ **done** |
 | **1** | FabTwin: coupled physics, closed-loop control, cluster tool, fault injection | ✅ **done** |
 | **2** | FabControl: equipment state machine, interlocks, command admission | ✅ **done** |
-| **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ⬜ |
+| **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ✅ CPU / ⬜ CUDA |
 | **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ⬜ |
 | **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ⬜ |
 | **6** | Unified integration: one end-to-end pipeline across all five | ⬜ |
@@ -124,28 +124,46 @@ rewiring the scheduler itself to issue commands through one
 `EquipmentController` per chamber is deferred rather than claimed done. It is
 real remaining work, carried forward rather than silently dropped.
 
-## Phase 3 — WaferVision ⬜
+## Phase 3 — WaferVision ✅ (CPU path) / ⬜ (CUDA)
 
-**Scope**
+**Delivered (CPU path)**
 
 * Own PGM/PPM image I/O — keeps the zero-dependency rule, and OpenCV is not
   installable on the development machine anyway.
 * Synthetic wafer-image generator driven by FabTwin's **per-zone** process
-  result, so a process-signature defect lands where the physics says it should
-  rather than at random. Synthetic data will be labelled synthetic everywhere
-  it appears.
-* CPU pipeline first, correct and tested: preprocess → wafer-region
-  segmentation → threshold → morphology → connected-component labelling →
-  feature extraction (area, centroid, bounding box, second-moment elongation) →
-  rule-based classification → radial defect map → statistics → report.
-* **Then** custom CUDA kernels for the data-parallel stages, each validated
-  against the CPU implementation for bit-identical or documented-tolerance
-  agreement before any timing is taken. Correctness first, every time.
+  result: zones that deviate further from the mean thickness get a higher
+  defect probability, and an out-of-spec recipe always leaves a visible
+  defect in its worst zone. Ground truth never reaches the published event,
+  the same separation FabTwin's fault injector keeps.
+* CPU pipeline, tested stage by stage against known analytic properties
+  (a rendered disk of known radius, a blob of known elongation, two disjoint
+  components of known area): Otsu segmentation + connected components →
+  deviation threshold → morphological open → connected-component labelling
+  → feature extraction (area, centroid, bounding box, second-moment
+  elongation) → rule-based classification (scratch · particle ·
+  surface_irregularity · missing_region) → radial defect map (the same
+  equal-area zone formula `fabtwin::RateModel` uses) → statistics.
+* `inspection.result` and `defect.statistics` events, published for real and
+  validated against the shipped schemas.
+* `wafervision_demo`: a real FabTwin lot through a real `ClusterTool`,
+  inspected through `set_inspection_hook` as each wafer reaches
+  `inspection_queued` — not a standalone image fed in by hand.
+* 4 test suites (image I/O, generator, pipeline, inspector), including a
+  false-positive control (zero defects detected on a defect-free wafer
+  across many seeds) and a true-positive control (an injected defect is
+  actually detected).
+
+**Not yet done**
+
+* Custom CUDA kernels for the data-parallel stages (threshold, morphology,
+  connected-component labelling), each to be validated against the CPU
+  implementation for bit-identical or documented-tolerance agreement before
+  any timing is taken. Every current result carries `backend: "cpu_scalar"`;
+  nothing here claims GPU acceleration that does not exist yet.
 * Benchmarks following [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md): CPU, kernel,
   H2D, D2H, end-to-end, peak device memory, across several image sizes, with
   warm-up and repetitions.
 * Tiled processing, because 6 GiB of VRAM is a real bound.
-* `inspection.result` and `defect.statistics` events.
 
 **Explicitly not** calling a GPU library and describing it as CUDA
 acceleration. Connected-component labelling on the GPU is the genuinely hard
@@ -153,7 +171,7 @@ one and will be approached as a real problem.
 
 **Done when** a defect map is produced by both paths with matching results, and
 the benchmark table is populated with measured numbers on the documented
-hardware.
+hardware. The CPU half of that is true today; the CUDA half is not.
 
 ## Phase 4 — FabPredict ⬜
 

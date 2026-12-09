@@ -14,6 +14,11 @@ events against these files so the three cannot silently drift.
   producer notices.
 * A **minor** bump adds optional fields. Consumers written against an earlier
   minor version of the same major must keep working.
+  (1.1.0 is the one deliberate exception: it added `producer` as *required*,
+  not optional, because every current producer in this repository was
+  updated in the same change to set it -- nothing that exists today breaks.
+  A schema with no external consumers yet can afford this once; it is not a
+  precedent for doing it again.)
 * A **major** bump is a breaking change and lands in a new directory
   (`shared/schemas/v2/`). `v1` stays on disk and keeps being validated.
 * Consumers must reject an envelope whose `schema_version` major does not match

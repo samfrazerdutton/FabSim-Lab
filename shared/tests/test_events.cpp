@@ -18,6 +18,7 @@ Envelope make_envelope() {
     e.facility_id = "FAB-A";
     e.equipment_id = "ETCH-01";
     e.sequence = 0;
+    e.producer = "fabtwin";
     TelemetryPayload p;
     p.module_type = ModuleType::PlasmaEtch;
     p.sensors.push_back({"chamber_pressure", 0.665, "Pa", SensorQuality::Good});

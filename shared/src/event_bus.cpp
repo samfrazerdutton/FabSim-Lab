@@ -142,6 +142,7 @@ void Publisher::publish(EventType type, double sim_time_s, const std::string& eq
     e.sim_time_s = sim_time_s;
     e.facility_id = facility_id_;
     e.equipment_id = equipment_id;
+    e.producer = producer_;
     e.payload = payload;
     bus_.publish(e);
 }

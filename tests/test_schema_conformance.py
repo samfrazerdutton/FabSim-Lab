@@ -150,6 +150,7 @@ def check_negative_cases(schemas: dict[str, dict], failures: Failures) -> None:
         "facility_id": "FAB-A",
         "equipment_id": "ETCH-01",
         "sequence": 0,
+        "producer": "fabtwin",
         "payload": {},
     }
     validate_both(good, envelope, "negative-case baseline (should pass)", failures)
@@ -176,6 +177,8 @@ def check_negative_cases(schemas: dict[str, dict], failures: Failures) -> None:
     must_reject({"facility_id": "fab-a"}, "a lowercase facility id")
     must_reject({"equipment_id": "ETCH 01"}, "an equipment id containing a space")
     must_reject({"facility_id": "A" * 33}, "an over-long identifier")
+    must_reject({"producer": "FabTwin"}, "an uppercase producer name")
+    must_reject({"producer": ""}, "an empty producer name")
     must_reject({"payload": 42}, "a non-object payload")
     must_reject({"unexpected": 1}, "an unknown envelope field")
 
@@ -248,10 +251,12 @@ def check_log(
                     failures,
                 )
 
-            # Invariants the schema cannot express. Sequence is per producer,
-            # and the only producer in a FabTwin log is fabtwin, so sequence
-            # must be contiguous across the whole file per (facility, type-set).
-            key = (event.get("facility_id", ""), "fabtwin")
+            # Invariants the schema cannot express. Sequence is per producer
+            # (envelope.schema.json's own field, added once a second real
+            # producer -- WaferVision -- started sharing a bus with FabTwin
+            # and exposed that this check had been keying on a name hardcoded
+            # from when FabTwin was the only one), not per facility.
+            key = (event.get("facility_id", ""), event.get("producer", ""))
             expected = sequences.get(key, 0)
             if event.get("sequence") != expected:
                 failures.fail(

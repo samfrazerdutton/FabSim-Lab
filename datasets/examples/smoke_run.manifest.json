@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "generated_utc": "2026-12-09T01:03:18.311411Z",
+  "schema_version": "1.1.0",
+  "generated_utc": "2026-12-09T09:58:49.580076Z",
   "config_origin": "projects/fabtwin/config/smoke.json",
   "config": {
     "facility_id": "FAB-A",

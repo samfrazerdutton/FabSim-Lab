@@ -11,8 +11,8 @@ estimated, extrapolated or projected.
 |---|---|
 | FabTwin simulation throughput | ✅ measured (below) |
 | Build and test wall clock | ✅ measured (below) |
-| WaferVision CPU filter / threshold / morphology | ⬜ **pending** — no code |
-| WaferVision CUDA kernels versus CPU | ⬜ **pending** — no code |
+| WaferVision CPU filter / threshold / morphology | ⬜ **pending** — code exists and times each stage internally (`InspectionOutcome::timing_ms`), but is not yet in a dedicated benchmark harness meeting the methodology below |
+| WaferVision CUDA kernels versus CPU | ⬜ **pending** — no CUDA code |
 | Host-to-device and device-to-host transfer | ⬜ **pending** — no code |
 | Connected-component labelling, CPU versus GPU | ⬜ **pending** — no code |
 | FabPredict detection latency and false-positive rate | ⬜ **pending** — no code |
@@ -156,7 +156,7 @@ Same platform as above.
 |---|---|
 | Clean configure + build, 16 jobs | **30.1 s** |
 | Build tree on disk | **9.1 MB** |
-| Full test suite, 13 suites / 257 cases | **1.55 s** median of 5 (min 1.49, max 1.58) |
+| Full test suite, 17 suites / 292 cases | **1.55 s** median of 5 (min 1.49, max 1.58) |
 
 A sub-second test suite is a deliberate property, not an accident: a suite that
 takes a minute stops being run on every change.

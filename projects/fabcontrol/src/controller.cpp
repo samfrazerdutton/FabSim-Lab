@@ -9,6 +9,28 @@ namespace {
 
 constexpr const char* kComponent = "fabcontrol.controller";
 
+// Each EquipmentController owns its own Publisher (one per piece of
+// equipment, in a real deployment), so its sequence counter is legitimately
+// independent of every other controller's -- the schema's producer field
+// has to say so for an external consumer to tell the streams apart, which
+// means it has to be unique per equipment, not just "fabcontrol" for all of
+// them. equipment_id's own charset (uppercase, digits, '-', '_') is not the
+// producer field's (lowercase, digits, '_'), hence the translation rather
+// than reusing it directly.
+std::string producer_name_for(const std::string& equipment_id) {
+    std::string out = "fabcontrol_";
+    for (char c : equipment_id) {
+        if (c >= 'A' && c <= 'Z') {
+            out.push_back(static_cast<char>(c - 'A' + 'a'));
+        } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            out.push_back(c);
+        } else {
+            out.push_back('_');
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 ControllerConfig ControllerConfig::from_config(const fabsim::Config& cfg,
@@ -43,7 +65,7 @@ EquipmentController::EquipmentController(ControllerConfig cfg, fabtwin::Chamber&
                                          fabsim::EventBus& bus, std::uint64_t run_seed)
       : cfg_(std::move(cfg)),
         chamber_(chamber),
-        publisher_(bus, "fabcontrol." + cfg_.equipment_id, cfg_.facility_id, run_seed) {
+        publisher_(bus, producer_name_for(cfg_.equipment_id), cfg_.facility_id, run_seed) {
     if (!fabsim::is_valid_identifier(cfg_.equipment_id)) {
         throw std::invalid_argument("fabcontrol: equipment_id '" + cfg_.equipment_id +
                                     "' is not a valid schema identifier");

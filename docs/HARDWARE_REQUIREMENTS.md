@@ -46,7 +46,7 @@ Measured on the reference machine below, not estimated.
 |---|---|
 | Clean configure + build, 16 jobs | **30.1 s** |
 | Build tree on disk | **9.1 MB** |
-| Full test suite (13 suites, 257 cases) | **1.55 s** median of 5 (min 1.49, max 1.58) |
+| Full test suite (17 suites, 292 cases) | **1.55 s** median of 5 (min 1.49, max 1.58) |
 | `fabtwin_sim`, 25-wafer lot (1520 simulated s), writing a log | **0.185 s** median of 7 (min 0.184, max 0.429) |
 | the same run with no log written | **0.089 s** median of 5 |
 | Peak resident set size for that run | **4.3 MB** |

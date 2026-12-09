@@ -27,7 +27,7 @@ flowchart TB
     subgraph producers ["Producers"]
         TWIN["<b>FabTwin ✅</b><br/>equipment.telemetry<br/>wafer.process_event"]
         CTRL["<b>FabControl ✅</b><br/>equipment.state_change<br/>equipment.telemetry"]
-        VIS["WaferVision 🔲<br/>inspection.result<br/>defect.statistics"]
+        VIS["<b>WaferVision ✅</b><br/>inspection.result<br/>defect.statistics"]
         PRED["FabPredict 🔲<br/>maintenance.alert"]
         FAC["facility nodes 🔲<br/>analytics.encrypted_request"]
     end
@@ -58,9 +58,17 @@ flowchart TB
     style contract fill:#e8f4ea,stroke:#2d6a4f
     style TWIN fill:#e8f4ea,stroke:#2d6a4f
     style CTRL fill:#e8f4ea,stroke:#2d6a4f
+    style VIS fill:#e8f4ea,stroke:#2d6a4f
     style BUS fill:#e8f4ea,stroke:#2d6a4f
     style REPLAY fill:#e8f4ea,stroke:#2d6a4f
 ```
+
+`VIS2` ("WaferVision reads wafer.process_event") is left 🔲 deliberately: the
+real integration FabTwin → WaferVision uses is `ClusterTool::set_inspection_hook`,
+an in-process function call at `inspection_queued`, not a bus subscription to
+`wafer.process_event`. WaferVision never parses that event type; it receives
+the wafer's identity and per-zone process result directly. See the seam table
+below.
 
 Three structural choices define the platform.
 
@@ -96,7 +104,7 @@ understanding the payload type.
 
 ```json
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "event_type": "equipment.telemetry",
   "event_id": "b1d013c0dbba095eba311c46f30a2da1",
   "timestamp_utc": "2026-12-09T00:28:57.217918Z",
@@ -104,6 +112,7 @@ understanding the payload type.
   "facility_id": "FAB-A",
   "equipment_id": "ETCH-01",
   "sequence": 1024,
+  "producer": "fabtwin",
   "payload": { "...": "type-specific" }
 }
 ```
@@ -116,7 +125,8 @@ understanding the payload type.
 | `timestamp_utc` | Wall-clock emission time. The one field that cannot be reproducible. |
 | `sim_time_s` | Simulated time, unaffected by acceleration or replay. The field analysis should use. |
 | `facility_id` / `equipment_id` | Routing and filtering. `equipment_id` is absent for facility-level events. |
-| `sequence` | Monotonic **per producer**. A gap means a genuinely dropped event — which only works because producers do not share a counter. |
+| `sequence` | Monotonic **per producer**. A gap means a genuinely dropped event. |
+| `producer` | Which `Publisher` emitted it, e.g. `fabtwin`, `wafervision`. Added in 1.1.0 once a second real producer started sharing a bus with FabTwin -- without it, "per producer" in the row above was not externally checkable, only true by construction. |
 
 Seven payload types, each with its own schema:
 
@@ -125,8 +135,8 @@ Seven payload types, each with its own schema:
 | `equipment.telemetry` | FabTwin, FabControl | FabPredict, dashboard | ✅ |
 | `wafer.process_event` | FabTwin | WaferVision, dashboard | ✅ |
 | `equipment.state_change` | FabControl | FabTwin, FabPredict, dashboard | ✅ |
-| `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard | 🔲 schema only |
-| `defect.statistics` | WaferVision | FabCrypt, dashboard | 🔲 schema only |
+| `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard | ✅ |
+| `defect.statistics` | WaferVision | FabCrypt, dashboard | ✅ |
 | `maintenance.alert` | FabPredict | FabControl, dashboard | 🔲 schema only |
 | `analytics.encrypted_request` | facility nodes | FabCrypt | 🔲 schema only |
 
@@ -280,11 +290,11 @@ built. They are the points at which the next four projects attach.
 
 | Seam | Mechanism | Status |
 |---|---|---|
-| FabTwin → WaferVision | `ClusterTool::set_inspection_hook(fn)` — receives the wafer identity and its **per-zone** process result, so an inspector can place process-signature defects where the physics says they belong instead of scattering them at random | ✅ exists, tested, no consumer yet |
+| FabTwin → WaferVision | `ClusterTool::set_inspection_hook(fn)` — receives the wafer identity and its **per-zone** process result, so an inspector can place process-signature defects where the physics says they belong instead of scattering them at random | ✅ built and demonstrated end to end (`wafervision_demo`) |
 | FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ exists |
 | FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus | ✅ built and demonstrated end to end; `ClusterTool`'s own scheduler does not yet issue its commands through a controller |
 | FabPredict → FabControl | `maintenance.alert` events | 🔲 schema only |
-| WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | 🔲 schema only |
+| WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | ✅ producer exists and is tested; no consumer yet |
 
 ### Ground truth stays outside the data
 
@@ -347,17 +357,23 @@ interlock evaluation sits inside the transition guard, not alongside it.
 > equipment and will contain nothing that could bypass a real industrial safety
 > system.
 
-### WaferVision 🔲
+### WaferVision ✅ (CPU path)
 
-Pipeline: ingest → preprocess → wafer-region segmentation → threshold →
-morphology → connected-component labelling → feature extraction →
-classification → radial defect map → statistics → report.
+Pipeline: ingest → preprocess → wafer-region segmentation (Otsu + connected
+components) → threshold → morphology (open) → connected-component labelling
+→ feature extraction (area, bbox, centroid, second-moment elongation) →
+classification (rule-based: scratch / particle / surface_irregularity /
+missing_region) → radial defect map → statistics → report. Full detail,
+including the equal-area radial zone formula shared with FabTwin, in
+[`projects/wafervision/README.md`](../projects/wafervision/README.md).
 
 Two decisions already fixed: **custom CUDA kernels compared against genuine CPU
 implementations** rather than library calls relabelled as acceleration, and its
 **own PGM/PPM image I/O** to keep the zero-dependency rule. The absence of
 OpenCV on the development machine turns the first from a discipline into a
-necessity.
+necessity. The CPU path above is complete and tested; CUDA kernels are not yet
+written -- see the project README for what that means for the "cpu_scalar"
+backend label every current result carries.
 
 ### FabPredict 🔲
 
