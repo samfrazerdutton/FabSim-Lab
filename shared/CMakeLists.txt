@@ -8,6 +8,7 @@ add_library(fabsim_shared STATIC
     src/event_bus.cpp
     src/config.cpp
     src/logging.cpp
+    src/sha256.cpp
 )
 
 target_include_directories(fabsim_shared PUBLIC
@@ -26,7 +27,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(fabsim_shared PUBLIC Threads::Threads)
 
 if(FABSIM_BUILD_TESTS)
-    foreach(t json rng events event_bus config)
+    foreach(t json rng events event_bus config sha256)
         add_executable(test_shared_${t} tests/test_${t}.cpp)
         target_link_libraries(test_shared_${t} PRIVATE fabsim_shared fabsim_warnings)
         add_test(NAME shared.${t} COMMAND test_shared_${t})

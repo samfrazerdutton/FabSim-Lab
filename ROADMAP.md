@@ -15,7 +15,7 @@ this is the plan.
 | **2** | FabControl: equipment state machine, interlocks, command admission | ✅ **done** |
 | **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ✅ CPU / ⬜ CUDA |
 | **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ✅ |
-| **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ⬜ |
+| **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ✅ **done** |
 | **6** | Unified integration: one end-to-end pipeline across all five | ⬜ |
 | **7** | Optimization, dashboard, benchmark history, regression suite | ⬜ |
 | **8** | Release audit: verify every documented command, tag a stable version | ⬜ |
@@ -227,29 +227,71 @@ bought -- all true as of this phase closing, including the part where the
 comparison's honest answer is "broader coverage costs more false positives,"
 not a tidy monotonic improvement.
 
-## Phase 5 — FabCrypt ⬜
+## Phase 5 — FabCrypt ✅
 
-**Scope**
+Several simulated facilities each encrypt their own `defect.statistics`
+metrics under real CKKS (OpenFHE 1.5.1); an `Aggregator` sums the
+ciphertexts with no decryption at any point in between; an `Evaluator` — the
+only caller of `decrypt()` anywhere in this codebase — reveals just the
+final aggregate.
 
-* A backend interface with two implementations: OpenFHE CPU (portable, always
-  available where OpenFHE is installed) and
-  [GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)
-  where present. That library is a **separate project**, used unmodified,
-  preserving its own build and test system.
-* Several simulated facilities encrypting their `defect.statistics` metrics;
-  the analytics service computing aggregates on ciphertexts; an authorized
-  evaluator decrypting only the final result.
-* A **precise threat model** — what an honest-but-curious analytics service
-  learns, what the public metadata reveals, what the scheme does *not* protect
-  against. "We used homomorphic encryption" is not a privacy guarantee.
-* CKKS limitations documented as first-class results: approximation error
-  against the plaintext computation, multiplicative depth budget, scale
-  management, key custody.
-* Measured encrypt / add / multiply / decrypt times, memory, approximation
-  error, and scaling with input size; CPU versus GPU where comparable.
+[GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)
+was read, but not modified, confirming both the integration target (its
+primitives are kernel-level, one layer below a usable encrypt/add/decrypt
+API — a second backend wiring them in is deferred, see
+[ADR 0006](docs/DESIGN_DECISIONS/0006-openfhe-cpu-backend-for-fabcrypt.md))
+and a real environment finding: this OpenFHE build is silently
+GPU-shadow-accelerated unless `OPENFHE_GPU=0` is set before the crypto
+context is created, found in that project's own CPU-baseline benchmark.
+`OpenfheBackend`'s constructor sets this itself, unconditionally.
 
-**Explicitly not** substituting plaintext arithmetic for encrypted arithmetic
-anywhere, and not claiming a GPU result the hardware did not produce.
+Measured end to end against two real `wafervision_demo` runs, not estimated:
+
+```
+backend ............. openfhe_cpu (ring=8192, scaling_bits=45, depth=0)
+metric                   true sum    decrypted    abs error
+defects_per_wafer        4.160000     4.160000    2.123e-13
+pass_rate                0.560000     0.560000    1.318e-12
+review_rate              0.720000     0.720000    1.725e-13
+reject_rate              0.720000     0.720000    2.879e-13
+worst absolute error across all metrics: 1.318e-12
+```
+
+Weighted aggregation (multiplicative depth 1) measures worst-case error
+3.726e-11 — and required raising the ring dimension to 16384, after running
+at 8192 first and reading OpenFHE's own rejection
+("does not comply with HE standards recommendation (16384)"), a real
+constraint hit and documented, not assumed in advance.
+
+* A **precise threat model**
+  ([`projects/fabcrypt/docs/THREAT_MODEL.md`](projects/fabcrypt/docs/THREAT_MODEL.md)):
+  what stays public by construction (metric names, slot count, weight,
+  scheme parameters, request routing), why the SHA-256 digest is
+  integrity-only and not sender authentication (demonstrated, not just
+  asserted — a test shows a substituted ciphertext gets its own
+  valid-looking digest), and what an honest-but-curious aggregator versus a
+  malicious contributor versus a compromised evaluator can each still do.
+  "We used homomorphic encryption" is stated as not, by itself, a privacy
+  guarantee.
+* `encrypted_analytics_request` events published for real
+  (`fabcrypt_demo`, two per run) and validated against the shipped schema.
+* `ReferenceBackend`, an explicitly-fake plaintext-passthrough
+  implementation of the same `CkksBackend` interface, used only to test
+  `Aggregator`/`Facility` validation logic in isolation from real CKKS
+  noise — never used by the demo, and tested to confirm it genuinely is not
+  encryption.
+* 4 test suites (`projects/fabcrypt/tests/`), 23 test cases in total.
+
+**Not done:** a GPU-Resident-Library-backed `CkksBackend` implementation
+(deferred, same honest-gap treatment as WaferVision's CUDA kernels), and no
+consumer yet for `analytics.encrypted_request` on the dashboard or
+FabControl side.
+
+**Done when** genuine CKKS encrypt/add/decrypt is measured end to end
+against a real plaintext computation with real error numbers, and the
+threat model states precisely what is and is not protected rather than
+claiming CKKS alone guarantees privacy — both true as of this phase
+closing.
 
 ## Phase 6 — unified integration ⬜
 

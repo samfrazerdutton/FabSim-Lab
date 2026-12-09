@@ -453,4 +453,72 @@ Json DefectStatisticsPayload::to_json() const {
     return j;
 }
 
+namespace {
+
+bool is_sha256_hex(const std::string& s) {
+    if (s.size() != 64) return false;
+    for (char c : s) {
+        const bool is_hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        if (!is_hex) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+Json EncryptedAnalyticsRequestPayload::to_json() const {
+    if (request_id.empty()) invalid("encrypted analytics request needs a request_id");
+    if (!one_of(scheme.backend, {"openfhe_cpu", "gpu_resident_library", "reference_cpu"})) {
+        invalid("scheme.backend '" + scheme.backend + "' is not one of the schema's enum values");
+    }
+    if (metric_names.empty()) invalid("encrypted analytics request needs at least one metric name");
+    if (slot_count < 1) invalid("slot_count must be >= 1");
+    if (!one_of(ciphertext.encoding, {"raw_file", "base64"})) {
+        invalid("ciphertext.encoding '" + ciphertext.encoding +
+                "' is not one of the schema's enum values");
+    }
+    if (ciphertext.encoding == "raw_file" && ciphertext.path.empty()) {
+        invalid("ciphertext.encoding is raw_file but no path was given");
+    }
+    if (ciphertext.encoding == "base64" && ciphertext.data.empty()) {
+        invalid("ciphertext.encoding is base64 but no data was given");
+    }
+    if (ciphertext.bytes_len < 1) invalid("ciphertext.bytes_len must be >= 1");
+    if (!is_sha256_hex(ciphertext.digest_sha256)) {
+        invalid("ciphertext.digest_sha256 must be 64 lowercase hex characters");
+    }
+
+    Json j = Json::object();
+    j["request_id"] = request_id;
+
+    Json scheme_obj = Json::object();
+    scheme_obj["name"] = "CKKS";
+    scheme_obj["backend"] = scheme.backend;
+    scheme_obj["ring_dimension"] = scheme.ring_dimension;
+    scheme_obj["scaling_bits"] = scheme.scaling_bits;
+    if (scheme.has_multiplicative_depth) {
+        if (scheme.multiplicative_depth < 0)
+            invalid("scheme.multiplicative_depth must be non-negative");
+        scheme_obj["multiplicative_depth"] = scheme.multiplicative_depth;
+    }
+    j["scheme"] = scheme_obj;
+
+    Json names = Json::array();
+    for (const auto& name : metric_names)
+        names.push_back(name);
+    j["metric_names"] = names;
+    j["slot_count"] = slot_count;
+
+    Json ct = Json::object();
+    ct["encoding"] = ciphertext.encoding;
+    if (!ciphertext.path.empty()) ct["path"] = ciphertext.path;
+    if (!ciphertext.data.empty()) ct["data"] = ciphertext.data;
+    ct["bytes_len"] = ciphertext.bytes_len;
+    ct["digest_sha256"] = ciphertext.digest_sha256;
+    j["ciphertext"] = ct;
+
+    if (has_weight) j["weight"] = weight;
+    return j;
+}
+
 }  // namespace fabsim

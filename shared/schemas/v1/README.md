@@ -47,4 +47,4 @@ that accelerated or replayed runs stay interpretable.
 | `inspection_result.schema.json` | `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard |
 | `defect_statistics.schema.json` | `defect.statistics` | WaferVision | FabCrypt, dashboard |
 | `maintenance_alert.schema.json` | `maintenance.alert` | FabPredict | FabControl, dashboard |
-| `encrypted_analytics_request.schema.json` | `analytics.encrypted_request` | facility nodes | FabCrypt |
+| `encrypted_analytics_request.schema.json` | `analytics.encrypted_request` | FabCrypt (`Facility`) | FabCrypt (`Aggregator`) |

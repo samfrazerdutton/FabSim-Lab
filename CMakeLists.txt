@@ -97,6 +97,20 @@ if(FABSIM_ENABLE_CUDA)
     endif()
 endif()
 
+# OpenFHE (FabCrypt's CPU CKKS backend): detected, not assumed, exactly like
+# CUDA and OpenMP above -- the build stays green and CPU-only-everything-
+# else keeps working on a machine without it. FabCrypt's own CMakeLists.txt
+# guards on FABSIM_HAVE_OPENFHE and defines nothing if it is false.
+find_package(OpenFHE CONFIG QUIET)
+if(OpenFHE_FOUND)
+    set(FABSIM_HAVE_OPENFHE TRUE)
+    message(STATUS "OpenFHE ${OpenFHE_VERSION} found: FabCrypt's CKKS backend enabled")
+else()
+    set(FABSIM_HAVE_OPENFHE FALSE)
+    message(STATUS "OpenFHE not found: FabCrypt will not build. Nothing will claim "
+                   "encrypted results.")
+endif()
+
 if(FABSIM_BUILD_TESTS)
     enable_testing()
 endif()
@@ -126,6 +140,7 @@ message(STATUS "  build type .......... ${CMAKE_BUILD_TYPE}")
 message(STATUS "  C++ compiler ........ ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 message(STATUS "  CUDA ................ ${FABSIM_HAVE_CUDA}")
 message(STATUS "  OpenMP .............. ${FABSIM_HAVE_OPENMP}")
+message(STATUS "  OpenFHE ............. ${FABSIM_HAVE_OPENFHE}")
 message(STATUS "  tests ............... ${FABSIM_BUILD_TESTS}")
 message(STATUS "  benchmarks .......... ${FABSIM_BUILD_BENCH}")
 message(STATUS "  C++ projects ........ ${FABSIM_CXX_PROJECTS}")

@@ -29,7 +29,7 @@ flowchart TB
         CTRL["<b>FabControl ✅</b><br/>equipment.state_change<br/>equipment.telemetry"]
         VIS["<b>WaferVision ✅</b><br/>inspection.result<br/>defect.statistics"]
         PRED["<b>FabPredict ✅</b><br/>maintenance.alert"]
-        FAC["facility nodes 🔲<br/>analytics.encrypted_request"]
+        FAC["<b>FabCrypt ✅</b><br/>analytics.encrypted_request"]
     end
 
     BUS(("<b>EventBus ✅</b><br/>in-process fan-out<br/>+ NDJSON sink"))
@@ -37,7 +37,7 @@ flowchart TB
     subgraph consumers ["Consumers"]
         VIS2["WaferVision 🔲<br/>reads wafer.process_event"]
         PRED2["<b>FabPredict ✅</b><br/>reads telemetry<br/>(state_change not yet used)"]
-        CRYPT["FabCrypt 🔲<br/>reads defect.statistics"]
+        CRYPT["<b>FabCrypt ✅</b><br/>reads defect.statistics"]
         DASH["dashboard 🔲"]
         REPLAY["replay / regression ✅<br/>NdjsonFileReader"]
     end
@@ -140,7 +140,7 @@ Seven payload types, each with its own schema:
 | `inspection.result` | WaferVision | FabTwin, FabPredict, dashboard | ✅ |
 | `defect.statistics` | WaferVision | FabCrypt, dashboard | ✅ |
 | `maintenance.alert` | FabPredict | FabControl, dashboard | ✅ |
-| `analytics.encrypted_request` | facility nodes | FabCrypt | 🔲 schema only |
+| `analytics.encrypted_request` | FabCrypt (`Facility`) | FabCrypt (`Aggregator`) | ✅ (no consumer outside FabCrypt yet) |
 
 ### Versioning
 
@@ -296,7 +296,7 @@ built. They are the points at which the next four projects attach.
 | FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ built and demonstrated against a real fault-injected lot |
 | FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus | ✅ built and demonstrated end to end; `ClusterTool`'s own scheduler does not yet issue its commands through a controller |
 | FabPredict → FabControl | `maintenance.alert` events | ✅ producer exists and is tested; no consumer yet |
-| WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | ✅ producer exists and is tested; no consumer yet |
+| WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | ✅ built and demonstrated end to end (`fabcrypt_demo` reads real `wafervision_demo` logs) |
 
 ### Ground truth stays outside the data
 
@@ -391,33 +391,42 @@ The `maintenance_alert` schema already requires every alert to carry the
 **signal evidence** that produced it, so a finding can be audited rather
 than trusted.
 
-### FabCrypt 🔲
+### FabCrypt ✅
 
 ```mermaid
 flowchart LR
     A["Facility A<br/>defect.statistics"] -->|"encrypt under CKKS"| CA["ct_A"]
     B["Facility B"] -->|encrypt| CB["ct_B"]
     C["Facility C"] -->|encrypt| CC["ct_C"]
-    CA --> SVC["analytics service<br/><b>sees only ciphertexts</b><br/>homomorphic add / mul"]
+    CA --> SVC["Aggregator<br/><b>sees only ciphertexts</b><br/>homomorphic add / mul"]
     CB --> SVC
     CC --> SVC
     SVC --> AGG["ct_aggregate"]
-    AGG -->|"only the evaluator holds<br/>the secret key"| EVAL["authorized evaluator<br/>decrypt → aggregate result"]
+    AGG -->|"only the Evaluator holds<br/>the secret key"| EVAL["Evaluator<br/>decrypt → aggregate result"]
 
     style SVC fill:#fff3cd,stroke:#856404
 ```
 
-Backend behind an interface:
-[GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)
-when present, OpenFHE CPU as the portable fallback, so the demonstration builds
-without a GPU. That library is a **separate project** and will be used
-unmodified, preserving its own build and test system.
+Built in Phase 5 ([ROADMAP](../ROADMAP.md#phase-5--fabcrypt-), real measured
+error numbers in [`projects/fabcrypt/README.md`](../projects/fabcrypt/README.md)).
+Backend behind the `CkksBackend` interface: real OpenFHE 1.5.1 CKKS
+(`OpenfheBackend`, `"openfhe_cpu"`), with `OPENFHE_GPU=0` forced
+unconditionally in its constructor — this OpenFHE build is silently
+GPU-shadow-accelerated otherwise, a finding surfaced by reading (read-only)
+[GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)'s
+own CPU-baseline benchmark. That library's own primitives are kernel-level,
+one layer below a usable encrypt/add/decrypt API; a second backend wiring
+them in — as a **separate project, used unmodified** — is deferred rather
+than attempted this phase; see
+[ADR 0006](DESIGN_DECISIONS/0006-openfhe-cpu-backend-for-fabcrypt.md).
 
-The threat model will be stated precisely rather than claiming CKKS alone
-guarantees privacy. Already explicit in the schema: only ciphertext metadata is
-in the clear, the SHA-256 digest is an **integrity check and not sender
-authentication**, and aggregation weights are public by construction because the
-service needs them to compute the aggregate.
+The threat model is stated precisely, in
+[`projects/fabcrypt/docs/THREAT_MODEL.md`](../projects/fabcrypt/docs/THREAT_MODEL.md),
+rather than claiming CKKS alone guarantees privacy: only ciphertext metadata
+is in the clear, the SHA-256 digest is an **integrity check and not sender
+authentication** (a test demonstrates a substituted ciphertext gets its own
+valid-looking digest), and aggregation weights are public by construction
+because the Aggregator needs them to compute the weighted sum.
 
 ---
 
@@ -429,7 +438,7 @@ CMakeLists.txt (root)
 │            FABSIM_BUILD_TESTS (ON) · FABSIM_WERROR (OFF)
 ├── fabsim_warnings   INTERFACE target carrying the warning flags, so
 │                     generated or third-party sources can opt out
-├── shared/           fabsim_shared + 5 test binaries
+├── shared/           fabsim_shared + 6 test binaries
 └── projects/*/       added ONLY if the directory has a CMakeLists.txt
 ```
 

@@ -22,7 +22,7 @@ produces.
 
 ```bash
 scripts/build.sh                 # CPU-only Release build, no dependencies
-scripts/run_tests.sh             # 17 suites, 292 cases
+scripts/run_tests.sh             # 22 suites, 327 cases
 scripts/demo.sh                  # healthy lot, then the same lot with faults
 ```
 

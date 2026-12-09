@@ -16,8 +16,8 @@ estimated, extrapolated or projected.
 | WaferVision CUDA kernels versus CPU | ⬜ **pending** — no CUDA code |
 | Host-to-device and device-to-host transfer | ⬜ **pending** — no code |
 | Connected-component labelling, CPU versus GPU | ⬜ **pending** — no code |
-| FabCrypt CKKS encrypt / add / multiply / decrypt | ⬜ **pending** — no code |
-| FabCrypt CPU versus GPU backend | ⬜ **pending** — no code |
+| FabCrypt CKKS approximation error (encrypt → add → decrypt) | ✅ measured (below); encrypt/add/decrypt wall-clock timing not yet benchmarked |
+| FabCrypt CPU versus GPU backend | ⬜ **pending** — no GPU-Resident-Library-backed `CkksBackend` yet (ADR 0006) |
 | Event serialization throughput | ⬜ pending |
 
 **Pending means pending.** A benchmark that cannot run on available hardware is
@@ -156,7 +156,7 @@ Same platform as above.
 |---|---|
 | Clean configure + build, 16 jobs | **30.1 s** |
 | Build tree on disk | **9.1 MB** |
-| Full test suite, 17 suites / 292 cases | **1.55 s** median of 5 (min 1.49, max 1.58) |
+| Full test suite, 22 suites / 327 cases | **3.99 s** median of 5 (min 3.88, max 4.06) |
 
 A sub-second test suite is a deliberate property, not an accident: a suite that
 takes a minute stops being run on every change.
@@ -194,6 +194,57 @@ deterministic, seeded simulation feeding deterministic detector code, so
 run-to-run variance to average out. Re-running the exact command in the
 Quick Start of `projects/fabpredict/README.md` reproduces this table
 exactly.
+
+---
+
+## Measured: FabCrypt CKKS approximation error
+
+**Workload** — two real `wafervision_demo` runs against
+`projects/fabtwin/config/two_chamber_etch.json` (facility `FAB-A`, default
+seed; facility `FAB-B`, seed 7), each contributing its final
+`defect.statistics.metrics` vector (`defects_per_wafer`, `pass_rate`,
+`review_rate`, `reject_rate`) to one `fabcrypt_demo` aggregation. Backend:
+real OpenFHE 1.5.1 CKKS (`openfhe_cpu`), `OPENFHE_GPU=0` forced.
+
+Unweighted sum (ring dimension 8192, scaling 45 bits, multiplicative depth 0):
+
+| Metric | True sum | Decrypted | Absolute error |
+|---|---|---|---|
+| `defects_per_wafer` | 4.160000 | 4.160000 | 2.123e-13 |
+| `pass_rate` | 0.560000 | 0.560000 | 1.318e-12 |
+| `review_rate` | 0.720000 | 0.720000 | 1.725e-13 |
+| `reject_rate` | 0.720000 | 0.720000 | 2.879e-13 |
+
+Worst absolute error across all four metrics: **1.318e-12**.
+
+Weighted sum by `wafers_inspected` (`--weighted`, multiplicative depth 1):
+worst absolute error **3.726e-11** — larger, as expected from the extra
+`EvalMult` by a plaintext scalar, but still far inside CKKS's own
+approximation budget, and reported as measured, not asserted to be zero.
+
+**A real constraint this surfaced**: depth 1 at ring dimension 8192 is
+*refused* by OpenFHE's default `HEStd_128_classic` security level
+(`ParamsGenCKKSRNSInternal(): ... does not comply with HE standards
+recommendation (16384)`) — confirmed by running it and reading the
+rejection, not assumed from documentation. The weighted measurement above
+uses ring dimension 16384, as the unweighted one could not.
+
+**Method** — a single run, not interleaved repetitions. The decrypted
+*values* reproduce exactly (CKKS's encoding of a given plaintext under given
+scheme parameters is deterministic), but the *error magnitude* does not:
+OpenFHE generates a fresh keypair with its own internal randomness on every
+`OpenfheBackend` construction — unlike this project's own `fabsim::Rng`,
+it is not seeded from this project's deterministic seed — so re-running the
+Quick Start in
+[`projects/fabcrypt/README.md`](../projects/fabcrypt/README.md) reproduces
+the same experiment and the same order of magnitude, but not this exact
+digit sequence (confirmed directly: a second run measured 1.432e-12 and
+3.823e-11 for the two cases above, both still comfortably inside CKKS's
+approximation budget).
+
+No encrypt/add/decrypt timing numbers are reported yet — see
+[`ROADMAP.md`](../ROADMAP.md) for GPU-Resident-Library's deferred backend,
+which is where a CPU-versus-GPU CKKS timing comparison belongs.
 
 ---
 

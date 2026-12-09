@@ -105,26 +105,33 @@ repository, publishes a package, or needs a secret beyond the automatic
 
 ## Threat model for FabCrypt
 
-FabCrypt is not implemented yet. When it is, its threat model will be stated
-precisely in `projects/fabcrypt/docs/THREAT_MODEL.md`, because the most common
-failure in a privacy-preserving demonstration is overclaiming what the
-cryptography achieves.
+FabCrypt is implemented: genuine CKKS (OpenFHE 1.5.1), never plaintext
+arithmetic substituted and relabelled. Its threat model is stated precisely
+in
+[`projects/fabcrypt/docs/THREAT_MODEL.md`](projects/fabcrypt/docs/THREAT_MODEL.md),
+because the most common failure in a privacy-preserving demonstration is
+overclaiming what the cryptography achieves — every claim there is checked
+by `test_threat_model.cpp`, not just asserted in prose.
 
-Already fixed by the schema, and worth stating here so the design cannot drift:
+Fixed by the schema, and worth restating here so the design cannot drift:
 
 * **Only ciphertext metadata is in the clear.** Metric *names*, slot count,
   ring dimension and scaling bits are public; metric *values* are not.
 * **The SHA-256 digest on a ciphertext is an integrity check, not sender
-  authentication.** The schema says so at the field. Anyone who can submit a
-  request can compute a valid digest.
-* **Aggregation weights are public by construction**, because the analytics
-  service needs them to compute a weighted mean. A facility's wafer count is
-  therefore disclosed.
+  authentication.** The schema says so at the field, and a test
+  (`a_substituted_ciphertext_gets_its_own_valid_looking_digest`) demonstrates
+  it directly: anyone who can submit a request can compute a valid digest
+  over an entirely different, fabricated ciphertext.
+* **Aggregation weights are public by construction**, because the
+  aggregator needs them to compute a weighted sum. A facility's wafer count
+  is therefore disclosed.
 * **CKKS alone does not guarantee privacy.** It protects the values during
-  computation. It does not address key custody, collusion between the evaluator
-  and the service, side channels, traffic analysis, or what a facility can infer
-  about others from the aggregate it receives. Each of those will be listed as
-  in or out of scope explicitly.
+  computation against an honest-but-curious aggregator. It does not address
+  key custody beyond one shared Evaluator keypair, collusion between the
+  evaluator and the aggregator, a malicious facility encrypting a false
+  value, side channels, traffic analysis, or what a facility can infer
+  about others from the aggregate it receives — each stated as explicitly
+  out of scope in the threat model document, not silently unaddressed.
 
 ---
 

@@ -22,12 +22,12 @@ builds, executes and has tests that pass.
 | 2 | **WaferVision** — GPU defect detection | ✅ **working** (CPU path; CUDA not yet written) | Full inspection pipeline, synthetic generator driven by FabTwin's per-zone process result, demonstrated end to end against a real lot. 4 test suites. |
 | 3 | **FabPredict** — predictive maintenance | ✅ **working** | Five staged detectors, scored on detection latency and false-positive rate against a real fault-injected lot. 7 test suites. |
 | 4 | **FabControl** — equipment control simulator | ✅ **working** | Equipment state machine, interlocks, controller, fault/recovery/e-stop handling, C++/Rust differential oracle, demo. 3 test suites. |
-| 5 | **FabCrypt** — encrypted analytics (CKKS) | 🔲 **not started** | Integration target surveyed (see below); no code. |
-| — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus. 5 test suites. |
+| 5 | **FabCrypt** — encrypted analytics (CKKS) | ✅ **working** | Genuine CKKS cross-facility aggregation via OpenFHE (CPU, `OPENFHE_GPU=0` forced), honest-but-curious threat model, demonstrated end to end against real WaferVision defect statistics (measured error ~1e-11, see below). 4 test suites. |
+| — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus/SHA-256. 6 test suites. |
 | — | Unified dashboard | 🔲 **not started** | — |
 | — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
 
-**Total: 17 test suites, 292 cases, 0 failures.** Verify with
+**Total: 22 test suites, 327 cases, 0 failures.** Verify with
 `scripts/run_tests.sh`.
 
 The sections below describe the whole intended platform, with the status of
@@ -98,7 +98,7 @@ flowchart TB
     end
     VISION["<b>WaferVision ✅</b><br/>CPU done · CUDA not yet<br/>defect detection"]
     PREDICT["<b>FabPredict ✅</b><br/>5 staged detectors<br/>health scoring"]
-    CRYPT["FabCrypt 🔲<br/>CKKS aggregate<br/>across facilities"]
+    CRYPT["<b>FabCrypt ✅</b><br/>CKKS aggregate<br/>across facilities"]
     DASH["dashboard 🔲"]
 
     SCHEMA -.->|validates| CORE
@@ -151,7 +151,7 @@ git clone https://github.com/samfrazerdutton/FabSim-Lab.git
 cd FabSim-Lab
 
 scripts/build.sh                 # configure + build, Release, CPU-only
-scripts/run_tests.sh             # 17 suites, 292 cases
+scripts/run_tests.sh             # 22 suites, 327 cases
 scripts/demo.sh                  # the demonstration
 ```
 
@@ -315,27 +315,59 @@ why the oracle is a separate implementation rather than a linked dependency.
 > manufacturing equipment, and it will not contain anything that could bypass a
 > real industrial safety system.
 
-### 5. FabCrypt — privacy-preserving analytics 🔲
+### 5. FabCrypt — privacy-preserving analytics ✅
 
-**Planned.** Several simulated facilities each encrypt their defect statistics
-under CKKS; a central analytics service computes aggregates **on ciphertexts**;
-an authorized evaluator decrypts only the final result.
+Several simulated facilities each encrypt their own `defect.statistics`
+metrics under CKKS; a central `Aggregator` sums the ciphertexts with **no
+decryption at any point in between**; only the final aggregate is revealed,
+by a separate `Evaluator` role that is the only caller of `decrypt()` in the
+whole codebase. The backend is real OpenFHE 1.5.1
+(`CryptoContextCKKSRNS`) — not a plaintext stand-in — selected via the
+`CkksBackend` interface (`ReferenceBackend` is a separate, explicitly-labelled
+plaintext-passthrough implementation used only to test the aggregation and
+validation logic in isolation from CKKS noise).
 
-The integration target has been surveyed:
 [GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)
-is a from-scratch GPU-resident CKKS implementation whose primitives are
-validated bit-exact against OpenFHE, present on this machine and building
-against an OpenFHE installation under `/usr/local`. It will be used **through a
-documented backend interface, as a separate project, unmodified**, with OpenFHE
-CPU as the portable fallback so the demonstration builds without a GPU.
+was read, but not modified, to confirm the integration target and surface a
+real environment finding: this machine's OpenFHE build is silently
+GPU-shadow-accelerated unless `OPENFHE_GPU=0` is set before the crypto
+context is created (found in that project's own CPU-baseline benchmark).
+`OpenfheBackend`'s constructor sets this itself, unconditionally, so the
+`"openfhe_cpu"` label this project publishes is true regardless of what the
+calling process's environment already has set. GPU-Resident-Library's own
+headers are device-resident kernel primitives one level below a usable
+encrypt/add/decrypt API; wiring them in as a second backend is deferred (see
+[`ROADMAP.md`](ROADMAP.md)), the same honest-gap treatment WaferVision's CUDA
+kernels got.
 
-The `encrypted_analytics_request` schema is written. It is explicit that only
-ciphertext metadata is in the clear, that the SHA-256 digest is an integrity
-check and **not** sender authentication, and that aggregation weights are public
-by construction. CKKS limitations — approximation error, multiplicative depth,
-scale management, key custody — will be documented as first-class results, and
-the threat model will be stated precisely rather than claiming CKKS alone
-guarantees privacy.
+Measured end to end against two real `wafervision_demo` runs (different
+facilities, different seeds), not estimated:
+
+```
+backend ............. openfhe_cpu (ring=8192, scaling_bits=45, depth=0)
+metric                   true sum    decrypted    abs error
+defects_per_wafer        4.160000     4.160000    2.123e-13
+pass_rate                0.560000     0.560000    1.318e-12
+review_rate              0.720000     0.720000    1.725e-13
+reject_rate              0.720000     0.720000    2.879e-13
+worst absolute error across all metrics: 1.318e-12
+```
+
+Weighted aggregation (by `wafers_inspected`, needs multiplicative depth 1,
+which OpenFHE's own 128-bit security standard requires ring dimension 16384
+for — confirmed by running it at 8192 first and reading the rejection)
+measures worst-case error 3.7e-11 — still far inside CKKS's approximation
+budget, and reported as measured error, not asserted to be zero.
+
+The `encrypted_analytics_request` schema is explicit that only ciphertext
+*metadata* is in the clear (metric names, slot count, scheme parameters,
+weight), that the SHA-256 digest is an integrity check and **not** sender
+authentication, and that aggregation weights are public by construction.
+[`projects/fabcrypt/docs/THREAT_MODEL.md`](projects/fabcrypt/docs/THREAT_MODEL.md)
+states precisely what this buys and does not — including a test
+(`test_threat_model.cpp`) that demonstrates a substituted ciphertext gets
+its own perfectly valid-looking digest, because a digest alone is not
+authentication.
 
 ---
 
@@ -349,7 +381,7 @@ guarantees privacy.
 | Build | **CMake 3.22+** | CPU-only by default; CUDA opt-in |
 | Differential oracle | **Rust** (FabControl's state machine, re-implemented independently) | catches transcription errors a single implementation's own tests cannot; never linked, links into nothing |
 | ML / analysis | **Python 3.11+**, numpy | FabPredict's detectors, including a from-scratch isolation forest (ADR 0005) |
-| Cryptography | **CKKS** via GPU-Resident-Library / OpenFHE | real homomorphic arithmetic, never substituted |
+| Cryptography | **CKKS** via OpenFHE 1.5.1 (CPU) | real homomorphic arithmetic, never substituted; GPU-Resident-Library surveyed read-only (see FabCrypt above) |
 | Dashboard | **React + TypeScript + FastAPI** (planned) | |
 | C++ dependencies | **none** | [ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md) |
 
@@ -395,7 +427,12 @@ what this repository must not do.
 id. Both the PRNG *and* its distributions are implemented here, because the C++
 standard specifies engines but not distributions and the three major standard
 libraries genuinely differ. `test_determinism` asserts it by writing two runs to
-disk and diffing them line by line.
+disk and diffing them line by line. **The one exception is FabCrypt**: OpenFHE
+generates each CKKS keypair with its own internal randomness, not this
+project's seeded `fabsim::Rng`, so the *decrypted values* reproduce exactly
+but the CKKS *approximation error magnitude* varies run to run (both
+measurements in §5 and `docs/BENCHMARKS.md` are real, just not bit-exact on
+a re-run).
 
 **Tests assert relations, not remembered output.** The vacuum model is checked
 against $P = Q/S_{eff}$ from the throughput equation; the thermal model against
@@ -430,14 +467,14 @@ setpoint.
 ```
 shared/              the cross-project contract
   schemas/v1/        8 JSON Schemas — the single source of truth
-  include/ src/      fabsim_shared: JSON, RNG, config, logging, event bus
-  tests/             5 suites
+  include/ src/      fabsim_shared: JSON, RNG, config, logging, event bus, SHA-256
+  tests/             6 suites
 projects/
   fabtwin/           ✅ the digital twin
   wafervision/       ✅ the inspection pipeline (CPU path)
   fabpredict/        ✅ the staged detectors (Python)
   fabcontrol/        ✅ the equipment controller
-  fabcrypt/          🔲 scaffolded, empty
+  fabcrypt/          ✅ CKKS cross-facility aggregation (OpenFHE CPU)
 docs/
   ARCHITECTURE.md    how the pieces fit
   SEMICONDUCTOR_PROCESS_OVERVIEW.md
@@ -473,7 +510,7 @@ $ scripts/run_tests.sh
 [build/bin/test_wafervision_inspector]      3 case(s), 0 failed, 0 assertion failure(s)
 [build/bin/test_wafervision_pipeline]      20 case(s), 0 failed, 0 assertion failure(s)
 ---
-suites: 17 | cases: 292 | failed cases: 0 | assertion failures: 0
+suites: 22 | cases: 327 | failed cases: 0 | assertion failures: 0
 ```
 
 Clean build under `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
@@ -540,8 +577,9 @@ one corrupted field is detected and the test exits non-zero.
 was verified, and the next concrete tasks.
 
 Near term, in order: WaferVision's CUDA kernels (the CPU path is done and
-tested; GPU acceleration is the open part) → FabCrypt → unified dashboard.
-FabControl, WaferVision's CPU path, and FabPredict are all done.
+tested; GPU acceleration is the open part) → unified integration → unified
+dashboard. FabControl, WaferVision's CPU path, FabPredict, and FabCrypt's
+CKKS (CPU) backend are all done.
 
 ## Contributing & security
 

@@ -364,4 +364,64 @@ FABSIM_TEST(all_module_type_names_are_distinct) {
     CHECK_EQ(names.size(), std::size_t(6));
 }
 
+namespace {
+
+EncryptedAnalyticsRequestPayload make_analytics_request() {
+    EncryptedAnalyticsRequestPayload p;
+    p.request_id = "AGG-0001";
+    p.scheme.backend = "openfhe_cpu";
+    p.scheme.ring_dimension = 8192;
+    p.scheme.scaling_bits = 45;
+    p.metric_names = {"defects_per_wafer", "reject_rate"};
+    p.slot_count = 2;
+    p.ciphertext.encoding = "raw_file";
+    p.ciphertext.path = "runs/fabcrypt_ct_0001.bin";
+    p.ciphertext.bytes_len = 2048;
+    p.ciphertext.digest_sha256 = std::string(64, 'a');
+    return p;
+}
+
+}  // namespace
+
+FABSIM_TEST(encrypted_analytics_request_round_trips_its_required_fields) {
+    const Json j = make_analytics_request().to_json();
+    CHECK_EQ(j.at("request_id").as_string(), std::string("AGG-0001"));
+    CHECK_EQ(j.at("scheme").at("name").as_string(), std::string("CKKS"));
+    CHECK_EQ(j.at("scheme").at("backend").as_string(), std::string("openfhe_cpu"));
+    CHECK_EQ(j.at("slot_count").as_int(), std::int64_t(2));
+    CHECK_EQ(j.at("ciphertext").at("encoding").as_string(), std::string("raw_file"));
+    CHECK(!j.contains("weight"));  // optional and unset: must not appear at all
+}
+
+FABSIM_TEST(encrypted_analytics_request_carries_an_optional_weight_when_set) {
+    EncryptedAnalyticsRequestPayload p = make_analytics_request();
+    p.has_weight = true;
+    p.weight = 25.0;
+    CHECK_EQ(p.to_json().at("weight").as_double(), 25.0);
+}
+
+FABSIM_TEST(encrypted_analytics_request_rejects_an_unknown_backend) {
+    EncryptedAnalyticsRequestPayload p = make_analytics_request();
+    p.scheme.backend = "quantum_annealer";
+    CHECK_THROWS_AS(p.to_json(), std::invalid_argument);
+}
+
+FABSIM_TEST(encrypted_analytics_request_rejects_a_malformed_digest) {
+    EncryptedAnalyticsRequestPayload p = make_analytics_request();
+    p.ciphertext.digest_sha256 = "too-short";
+    CHECK_THROWS_AS(p.to_json(), std::invalid_argument);
+}
+
+FABSIM_TEST(encrypted_analytics_request_rejects_raw_file_encoding_with_no_path) {
+    EncryptedAnalyticsRequestPayload p = make_analytics_request();
+    p.ciphertext.path.clear();
+    CHECK_THROWS_AS(p.to_json(), std::invalid_argument);
+}
+
+FABSIM_TEST(encrypted_analytics_request_rejects_an_empty_metric_name_list) {
+    EncryptedAnalyticsRequestPayload p = make_analytics_request();
+    p.metric_names.clear();
+    CHECK_THROWS_AS(p.to_json(), std::invalid_argument);
+}
+
 FABSIM_TEST_MAIN()

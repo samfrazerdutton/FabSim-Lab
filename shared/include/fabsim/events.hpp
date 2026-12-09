@@ -239,6 +239,38 @@ struct DefectStatisticsPayload {
     Json to_json() const;
 };
 
+// Matching encrypted_analytics_request.schema.json. One facility's
+// contribution to a cross-facility aggregate; the ciphertext itself is
+// opaque here too -- this struct carries only what the schema says may be
+// in the clear.
+struct EncryptedAnalyticsScheme {
+    std::string backend;  // openfhe_cpu | gpu_resident_library | reference_cpu
+    std::int64_t ring_dimension = 0;
+    std::int64_t scaling_bits = 0;
+    bool has_multiplicative_depth = false;
+    std::int64_t multiplicative_depth = 0;
+};
+
+struct EncryptedAnalyticsCiphertext {
+    std::string encoding;  // raw_file | base64
+    std::string path;      // required when encoding == raw_file
+    std::string data;      // required when encoding == base64
+    std::int64_t bytes_len = 0;
+    std::string digest_sha256;  // 64 lowercase hex chars; integrity only, not authentication
+};
+
+struct EncryptedAnalyticsRequestPayload {
+    std::string request_id;
+    EncryptedAnalyticsScheme scheme;
+    std::vector<std::string> metric_names;
+    std::int64_t slot_count = 0;
+    EncryptedAnalyticsCiphertext ciphertext;
+    bool has_weight = false;
+    double weight = 0.0;
+
+    Json to_json() const;
+};
+
 }  // namespace fabsim
 
 #endif  // FABSIM_EVENTS_HPP

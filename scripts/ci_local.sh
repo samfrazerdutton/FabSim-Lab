@@ -12,6 +12,15 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${REPO_ROOT}"
 
+# Build parallelism for the three C++ build-and-test passes below. Defaults
+# to every core, same as before FabCrypt existed. Override with
+# FABSIM_CI_JOBS=N on a memory-constrained machine: a WSL2 VM capped at 11GB
+# RAM (a real `.wslconfig` on the reference machine) was observed to run out
+# of memory at -j "$(nproc)" (16) once a full build+ctest pass started
+# actually linking and running FabCrypt's OpenFHE-backed targets, rather
+# than failing fast on a compile error as every earlier phase's pass did.
+BUILD_JOBS="${FABSIM_CI_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
+
 # rustup puts cargo on PATH via shell rc files sourced by login shells only;
 # a plain non-login `bash script.sh` invocation (common from automation)
 # never sees it otherwise. Source it directly so the cross-language check
@@ -83,7 +92,7 @@ for cfg in Release Debug; do
     dir="build-ci-$(echo "${cfg}" | tr '[:upper:]' '[:lower:]')"
     if cmake -S . -B "${dir}" -DCMAKE_BUILD_TYPE="${cfg}" -DFABSIM_WERROR=ON \
              -DFABSIM_ENABLE_CUDA=OFF > /tmp/fabsim_ci_cfg.log 2>&1 \
-       && cmake --build "${dir}" -j "$(getconf _NPROCESSORS_ONLN)" >> /tmp/fabsim_ci_cfg.log 2>&1; then
+       && cmake --build "${dir}" -j "${BUILD_JOBS}" >> /tmp/fabsim_ci_cfg.log 2>&1; then
         if (cd "${dir}" && ctest --output-on-failure > /tmp/fabsim_ci_test.log 2>&1); then
             report PASS "cpp-${cfg,,} build (-Werror) and ctest"
         else
@@ -100,7 +109,7 @@ done
 if command -v clang++ > /dev/null 2>&1; then
     if CXX=clang++ cmake -S . -B build-ci-clang -DCMAKE_BUILD_TYPE=Release \
             -DFABSIM_WERROR=ON > /tmp/fabsim_ci_clang.log 2>&1 \
-       && cmake --build build-ci-clang -j "$(getconf _NPROCESSORS_ONLN)" \
+       && cmake --build build-ci-clang -j "${BUILD_JOBS}" \
             >> /tmp/fabsim_ci_clang.log 2>&1 \
        && (cd build-ci-clang && ctest > /dev/null 2>&1); then
         report PASS "cpp-clang build (-Werror) and ctest"
@@ -118,7 +127,7 @@ if [ ! -x build/bin/fabtwin_sim ]; then
     echo
     echo "building ./build for the remaining checks"
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1
-    cmake --build build -j "$(getconf _NPROCESSORS_ONLN)" > /dev/null 2>&1
+    cmake --build build -j "${BUILD_JOBS}" > /dev/null 2>&1
 fi
 
 # --- schemas ---------------------------------------------------------------
