@@ -123,7 +123,7 @@ add_subdirectory(shared)
 # components were actually compiled, rather than the build claiming more than
 # exists. (FabPredict is Python-only and never appears here.)
 set(FABSIM_CXX_PROJECTS "")
-foreach(proj fabtwin wafervision fabcontrol fabcrypt)
+foreach(proj fabtwin wafervision fabcontrol integration fabcrypt)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/projects/${proj}/CMakeLists.txt)
         add_subdirectory(projects/${proj})
         list(APPEND FABSIM_CXX_PROJECTS ${proj})

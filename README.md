@@ -24,6 +24,7 @@ builds, executes and has tests that pass.
 | 4 | **FabControl** — equipment control simulator | ✅ **working** | Equipment state machine, interlocks, controller, fault/recovery/e-stop handling, C++/Rust differential oracle, demo. 3 test suites. |
 | 5 | **FabCrypt** — encrypted analytics (CKKS) | ✅ **working** | Genuine CKKS cross-facility aggregation via OpenFHE (CPU, `OPENFHE_GPU=0` forced), honest-but-curious threat model, demonstrated end to end against real WaferVision defect statistics (measured error ~1e-11, see below). 4 test suites. |
 | — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus/SHA-256. 6 test suites. |
+| — | **Unified integration** (Phase 6) | ✅ **working** | One process, one event bus, one combined log: two simulated facilities (FabTwin + WaferVision each) plus a real FabControl-driven qualification chamber, then FabPredict (per facility) and FabCrypt (straight from the combined log) as a single command, `scripts/integrated_demo.sh`. See below. |
 | — | Unified dashboard | 🔲 **not started** | — |
 | — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
 
@@ -369,6 +370,46 @@ states precisely what this buys and does not — including a test
 its own perfectly valid-looking digest, because a digest alone is not
 authentication.
 
+### 6. Unified integration ✅
+
+`scripts/integrated_demo.sh` is the single command: one process
+(`fabsim_unified_demo`) simulates two facilities — each a full
+multi-chamber FabTwin `ClusterTool` lot with WaferVision inspecting every
+wafer — plus a real, trimmed FabControl scenario against its own
+qualification chamber (a genuine interlocked refusal, a genuine accepted
+initialization, a genuine completed recipe), all publishing onto **one
+shared `EventBus`** and writing **one combined NDJSON log**.
+
+Everything after that composes already-independent, already-tested pieces
+against that one log, not new coupling: FabPredict scores each facility
+*separately* (`scripts/split_integrated_log.py` filters the one log back
+into per-facility views first — FabPredict matches findings to ground truth
+by `equipment_id` alone, and this demo's two facilities reuse the same
+chamber-naming convention, so skipping the split would be a real
+cross-facility correctness bug, not a cosmetic one), while FabCrypt
+aggregates both facilities' real defect statistics straight from the one
+combined log (`fabcrypt_demo --combined-log`, new this phase), since it
+keys on `facility_id`, which the combined log never leaves ambiguous.
+
+Real measured output, two facilities, a fault-injected lot:
+
+```
+FAB-A  wafers completed=6 inspected=6 sim_time=369.2s
+FAB-B  wafers completed=6 inspected=6 sim_time=369.2s
+FabControl qualification scenario: accepted=2 refused=1 completed=true
+total events published ..... 3933
+```
+
+All 3933 events (plus FabPredict's 490 alerts and FabCrypt's 2 encrypted
+requests from this one run) validate against the shipped schemas.
+`ClusterTool`'s own internal scheduler is unchanged and untouched — it is
+not rewired through FabControl's command surface, which is a narrower
+command-admission model (initialize, start, stop) with no concept of the
+robot/loadlock transport choreography `ClusterTool` owns; that deeper
+wiring remains a separately-tracked, deliberately deferred decision (see
+`NEXT_SESSION.md`), not something this phase's "FabControl coordinates"
+needed to resolve to be real.
+
 ---
 
 ## Technology stack
@@ -475,13 +516,15 @@ projects/
   fabpredict/        ✅ the staged detectors (Python)
   fabcontrol/        ✅ the equipment controller
   fabcrypt/          ✅ CKKS cross-facility aggregation (OpenFHE CPU)
+  integration/       ✅ fabsim_unified_demo -- Phase 6's single process
 docs/
   ARCHITECTURE.md    how the pieces fit
   SEMICONDUCTOR_PROCESS_OVERVIEW.md
   HARDWARE_REQUIREMENTS.md
   BENCHMARKS.md      methodology, and results as they are measured
   DESIGN_DECISIONS/  numbered ADRs
-scripts/             build.sh, run_tests.sh, demo.sh, compare_runs.py
+scripts/             build.sh, run_tests.sh, demo.sh, compare_runs.py,
+                     integrated_demo.sh, split_integrated_log.py
 dashboard/           🔲 scaffolded, empty
 benchmarks/          🔲 scaffolded, empty
 ```
@@ -554,8 +597,12 @@ one corrupted field is detected and the test exits non-zero.
 
 ## Known limitations
 
-* **Three of five applications do not exist yet.** The status table above is the
-  authority.
+* **No GPU-Resident-Library-backed FabCrypt backend, no unified dashboard.**
+  The status table above is the authority.
+* `ClusterTool`'s own scheduler is not rewired through FabControl's command
+  surface — a deliberately scoped, separately-tracked decision (see
+  `NEXT_SESSION.md`), not a gap this phase's unified pipeline needed to
+  close.
 * The physical models are simplified and uncalibrated. The etch-rate law is
   phenomenological with illustrative coefficients; absolute magnitudes are
   arbitrary and only the response structure is meaningful.
@@ -576,10 +623,12 @@ one corrupted field is detected and the test exits non-zero.
 [`NEXT_SESSION.md`](NEXT_SESSION.md) records exactly where work stopped, what
 was verified, and the next concrete tasks.
 
-Near term, in order: WaferVision's CUDA kernels (the CPU path is done and
-tested; GPU acceleration is the open part) → unified integration → unified
-dashboard. FabControl, WaferVision's CPU path, FabPredict, and FabCrypt's
-CKKS (CPU) backend are all done.
+Near term, in order: optimization and benchmark history → unified dashboard
+→ release audit. WaferVision's CUDA kernels (the CPU path is done and
+tested; GPU acceleration is the open part) remain an open, scoped item
+alongside them. FabControl, WaferVision's CPU path, FabPredict, FabCrypt's
+CKKS (CPU) backend, and the unified multi-facility integration are all
+done.
 
 ## Contributing & security
 

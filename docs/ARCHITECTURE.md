@@ -287,14 +287,15 @@ wafer.
 
 ## Integration seams
 
-Each of these exists today as an interface, with the consumer side not yet
-built. They are the points at which the next four projects attach.
+The points at which each project attaches to another. Most are built and
+demonstrated end to end; `FabPredict → FabControl` is the one still waiting
+on a consumer.
 
 | Seam | Mechanism | Status |
 |---|---|---|
 | FabTwin → WaferVision | `ClusterTool::set_inspection_hook(fn)` — receives the wafer identity and its **per-zone** process result, so an inspector can place process-signature defects where the physics says they belong instead of scattering them at random | ✅ built and demonstrated end to end (`wafervision_demo`) |
 | FabTwin → FabPredict | the `equipment.telemetry` stream, in-process via `EventBus::subscribe` or offline from the NDJSON log | ✅ built and demonstrated against a real fault-injected lot |
-| FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown / request_vent / start_recipe / abort_recipe / release_wafer`, plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus | ✅ built and demonstrated end to end; `ClusterTool`'s own scheduler does not yet issue its commands through a controller |
+| FabControl ↔ FabTwin | `EquipmentController` drives a `fabtwin::Chamber` through `request_pumpdown` (on `CmdInitialize`) and `start_recipe`/`abort_recipe` (on `submit_start`/stop-family commands), plus the `ChamberPhase` and limit-violation accessors, and publishes into the same event bus. It never calls `request_vent` or `release_wafer` -- it has no concept of a robot or loadlock at all, so venting and physical wafer removal are `ClusterTool`'s transport choreography, not something this seam covers | ✅ built and demonstrated end to end (`fabcontrol_demo`, and Phase 6's qualification-chamber scenario in `fabsim_unified_demo`); `ClusterTool`'s own scheduler does not issue its two command moments (pumpdown-initiate, per-wafer start) through a controller -- a real, bounded, deliberately deferred decision, not an oversight (see `NEXT_SESSION.md`) |
 | FabPredict → FabControl | `maintenance.alert` events | ✅ producer exists and is tested; no consumer yet |
 | WaferVision → FabCrypt | `defect.statistics` events, whose `metrics` object is exactly the vector FabCrypt encrypts | ✅ built and demonstrated end to end (`fabcrypt_demo` reads real `wafervision_demo` logs) |
 
@@ -311,7 +312,7 @@ against those labels would be worthless.
 
 ---
 
-## Planned components
+## Components built after the foundation
 
 ### FabControl ✅
 
@@ -427,6 +428,32 @@ is in the clear, the SHA-256 digest is an **integrity check and not sender
 authentication** (a test demonstrates a substituted ciphertext gets its own
 valid-looking digest), and aggregation weights are public by construction
 because the Aggregator needs them to compute the weighted sum.
+
+### Unified integration ✅
+
+Built in Phase 6 ([ROADMAP](../ROADMAP.md#phase-6--unified-integration-)).
+`projects/integration/` adds no new library -- one demonstration binary,
+`fabsim_unified_demo`, composing `fabtwin_core`, `wafervision_core` and
+`fabcontrol_core` exactly as `wafervision_demo` and `fabcontrol_demo`
+already compose a subset of them, just with two simulated facilities and
+one FabControl-driven qualification chamber sharing a single `EventBus`
+instead of one. `scripts/integrated_demo.sh` is the single command: it
+runs that one binary, then FabPredict (per facility, via
+`scripts/split_integrated_log.py` -- FabPredict's ground-truth matching
+keys on `equipment_id` alone, so it must never see more than one
+facility's events in one call) and FabCrypt (`fabcrypt_demo
+--combined-log`, which keys on `facility_id` and has no such ambiguity)
+against the one log the binary wrote.
+
+`ClusterTool`'s own scheduler is untouched -- it is not rewired through
+FabControl's command surface. That deeper integration remains a
+deliberately scoped, separately-tracked decision (see "Integration seams"
+above and `NEXT_SESSION.md`): FabControl's `EquipmentController` has no
+concept of a robot or loadlock and never vents or releases a wafer, so
+"FabControl coordinates" is demonstrated here by running FabControl for
+real against its own equipment on the shared bus, not by claiming
+authority over `ClusterTool`'s transport choreography it was never built
+to have.
 
 ---
 

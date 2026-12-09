@@ -16,7 +16,7 @@ this is the plan.
 | **3** | WaferVision: inspection pipeline, CPU path then custom CUDA kernels | ✅ CPU / ⬜ CUDA |
 | **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ✅ |
 | **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ✅ **done** |
-| **6** | Unified integration: one end-to-end pipeline across all five | ⬜ |
+| **6** | Unified integration: one end-to-end pipeline across all five | ✅ **done** |
 | **7** | Optimization, dashboard, benchmark history, regression suite | ⬜ |
 | **8** | Release audit: verify every documented command, tag a stable version | ⬜ |
 
@@ -293,12 +293,68 @@ threat model states precisely what is and is not protected rather than
 claiming CKKS alone guarantees privacy — both true as of this phase
 closing.
 
-## Phase 6 — unified integration ⬜
+## Phase 6 — unified integration ✅
 
-One process, one event bus, one run: FabTwin simulates, FabControl coordinates,
-WaferVision inspects, FabPredict analyses, FabCrypt aggregates across simulated
-facilities. Multiple facilities and multiple chambers. A single command that
-executes the whole pipeline and writes one readable log.
+One process (`fabsim_unified_demo`, `projects/integration/`), one event bus,
+one run: two simulated facilities, each a full multi-chamber FabTwin
+`ClusterTool` lot with WaferVision inspecting every wafer, plus a real
+FabControl-driven qualification chamber — a genuine interlocked refusal, a
+genuine accepted initialization, a genuine completed recipe — all
+publishing onto one shared bus and one combined NDJSON log. FabPredict and
+FabCrypt then run as separate steps against that one log, orchestrated by
+one command, `scripts/integrated_demo.sh`.
+
+Real measured output, two facilities, a fault-injected lot:
+
+```
+FAB-A  wafers completed=6 inspected=6 sim_time=369.2s
+FAB-B  wafers completed=6 inspected=6 sim_time=369.2s
+FabControl qualification scenario: accepted=2 refused=1 completed=true
+total events published ..... 3933
+```
+
+All 3933 events, both facilities' 490 `maintenance.alert` findings, and
+FabCrypt's 2 `analytics.encrypted_request` events from this one run
+validate against the shipped schemas.
+
+* **FabPredict runs per facility, never against the combined log directly.**
+  It matches findings to ground truth by `equipment_id` alone, and this
+  demo's two facilities reuse the same chamber-naming convention
+  (`ETCH-01`, `ETCH-02`, ...); scoring the combined log as one run would be
+  a real cross-facility correctness bug, not a cosmetic one.
+  `scripts/split_integrated_log.py` filters the one combined log and
+  manifest back into a per-facility view first — a pure filter, not a
+  transformation, and the only new Python in this phase.
+* **FabCrypt aggregates straight from the combined log** (`fabcrypt_demo
+  --combined-log`, new this phase): it keys on `facility_id`, which stays
+  unambiguous in the combined file regardless of equipment-id overlap.
+* **`ClusterTool`'s own scheduler is unchanged.** It is not rewired through
+  FabControl's command surface. Investigated directly (not assumed): the
+  two meaningful "commands" `ClusterTool` ever issues to a chamber are
+  `request_pumpdown()` once at `initialize()` and `start_recipe()` once per
+  wafer — both map cleanly onto FabControl's `CmdInitialize` and
+  `submit_start()` — but FabControl's `EquipmentController` has no concept
+  of a robot or loadlock at all, and never vents or releases a wafer; that
+  is `ClusterTool`'s transport choreography, a layer FabControl's model was
+  never built to cover. Rewiring `ClusterTool`'s two pumpdown/start command
+  moments through a real per-chamber `EquipmentController` while leaving
+  transport alone is a real, bounded, separately-scoped decision — listed
+  as such in every handover since Phase 2 — not something this phase's
+  "FabControl coordinates" needed to resolve by rewriting a well-tested,
+  deterministic scheduler to get a genuine result. "FabControl coordinates"
+  is satisfied here by FabControl genuinely running, genuinely refusing and
+  accepting real commands, and genuinely publishing into the one shared log
+  — not by claiming authority over transport it was never designed to have.
+
+**Not done:** the `ClusterTool` ↔ FabControl command-surface wiring above;
+WaferVision's CUDA kernels; a GPU-Resident-Library FabCrypt backend;
+FabPredict regime-awareness; a consumer for `maintenance.alert` or
+`analytics.encrypted_request` outside their own producers.
+
+**Done when** a single command runs FabTwin, WaferVision and FabControl
+together in one process on one combined log, and FabPredict and FabCrypt
+both produce real, schema-valid results from that one run across multiple
+facilities — true as of this phase closing.
 
 ## Phase 7 — optimization and dashboard ⬜
 

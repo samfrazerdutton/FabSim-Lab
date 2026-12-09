@@ -21,6 +21,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "fabcrypt/aggregator.hpp"
@@ -40,9 +41,15 @@ void print_usage() {
         "\n"
         "Usage:\n"
         "  fabcrypt_demo --facility-log <file> [--facility-log <file> ...] --out <dir> [options]\n"
+        "  fabcrypt_demo --combined-log <file> --out <dir> [options]\n"
         "\n"
         "Options:\n"
         "  --facility-log <file>  a wafervision_demo NDJSON log; repeatable, need >= 2\n"
+        "  --combined-log <file>  one NDJSON log (e.g. fabsim_unified_demo's) holding\n"
+        "                         >= 2 facilities' own defect.statistics events,\n"
+        "                         distinguished by envelope facility_id -- an\n"
+        "                         alternative to repeated --facility-log, not\n"
+        "                         combinable with it\n"
         "  --out <dir>            directory for ciphertext files and the published event log\n"
         "  --weighted             weight each facility by its wafers_inspected (needs depth 1)\n"
         "  --help                 this message\n",
@@ -84,10 +91,46 @@ FacilityData read_facility(const std::string& path) {
     return d;
 }
 
+// Scans one combined log once for every distinct facility_id's LAST
+// defect.statistics event, in first-seen order -- the multi-facility
+// counterpart of read_facility() above, for a log like
+// fabsim_unified_demo's where several facilities already share one bus and
+// one file instead of one file each.
+std::vector<FacilityData> read_facilities_from_combined_log(const std::string& path) {
+    const std::vector<fabsim::Envelope> events = fabsim::read_ndjson_log(path);
+    std::vector<std::string> order;
+    std::unordered_map<std::string, const fabsim::Envelope*> last_by_facility;
+    for (const auto& e : events) {
+        if (e.event_type != fabsim::EventType::DefectStatistics) continue;
+        if (last_by_facility.find(e.facility_id) == last_by_facility.end()) {
+            order.push_back(e.facility_id);
+        }
+        last_by_facility[e.facility_id] = &e;
+    }
+
+    std::vector<FacilityData> out;
+    for (const auto& facility_id : order) {
+        const fabsim::Envelope& found = *last_by_facility.at(facility_id);
+        FacilityData d;
+        d.facility_id = found.facility_id;
+        const fabsim::Json& metrics = found.payload.at("metrics");
+        for (const auto& name : kMetricNames) {
+            d.values.push_back(metrics.contains(name) ? metrics.at(name).as_double() : 0.0);
+        }
+        if (found.payload.contains("wafers_inspected")) {
+            d.has_weight = true;
+            d.weight = static_cast<double>(found.payload.at("wafers_inspected").as_int());
+        }
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     std::vector<std::string> facility_logs;
+    std::string combined_log;
     std::string out_dir;
     bool weighted = false;
 
@@ -102,6 +145,12 @@ int main(int argc, char** argv) {
                 return 2;
             }
             facility_logs.emplace_back(argv[++i]);
+        } else if (a == "--combined-log") {
+            if (i + 1 >= argc) {
+                std::fputs("fabcrypt_demo: --combined-log needs a path\n", stderr);
+                return 2;
+            }
+            combined_log = argv[++i];
         } else if (a == "--out") {
             if (i + 1 >= argc) {
                 std::fputs("fabcrypt_demo: --out needs a directory\n", stderr);
@@ -117,16 +166,42 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (facility_logs.size() < 2 || out_dir.empty()) {
-        std::fputs("fabcrypt_demo: need at least 2 --facility-log entries and --out\n\n", stderr);
+    if (!facility_logs.empty() && !combined_log.empty()) {
+        std::fputs("fabcrypt_demo: --facility-log and --combined-log are not combinable\n\n",
+                   stderr);
+        print_usage();
+        return 2;
+    }
+    if (facility_logs.empty() && combined_log.empty()) {
+        std::fputs("fabcrypt_demo: need --facility-log (>= 2) or --combined-log, plus --out\n\n",
+                   stderr);
+        print_usage();
+        return 2;
+    }
+    if (out_dir.empty()) {
+        std::fputs("fabcrypt_demo: --out is required\n\n", stderr);
+        print_usage();
+        return 2;
+    }
+    if (!facility_logs.empty() && facility_logs.size() < 2) {
+        std::fputs("fabcrypt_demo: --facility-log needs at least 2 entries\n\n", stderr);
         print_usage();
         return 2;
     }
 
     try {
         std::vector<FacilityData> facilities;
-        for (const auto& path : facility_logs)
-            facilities.push_back(read_facility(path));
+        if (!combined_log.empty()) {
+            facilities = read_facilities_from_combined_log(combined_log);
+            if (facilities.size() < 2) {
+                throw std::runtime_error("--combined-log '" + combined_log +
+                                         "' contains fewer than 2 distinct facilities' "
+                                         "defect.statistics events");
+            }
+        } else {
+            for (const auto& path : facility_logs)
+                facilities.push_back(read_facility(path));
+        }
 
         fabcrypt::OpenfheConfig cfg;
         cfg.slot_count = static_cast<std::int64_t>(kMetricNames.size());

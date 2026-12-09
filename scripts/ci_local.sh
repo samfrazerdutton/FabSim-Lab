@@ -80,6 +80,8 @@ fi
 #   fabpredict           unit tests for FabPredict's detectors (needs numpy)
 #   cross-language       FabControl: C++ vs Rust transition-table oracle
 #   demo                 the documented demonstration actually runs
+#   integrated           Phase 6: fabsim_unified_demo + FabPredict + FabCrypt,
+#                        one combined log, start to finish (needs OpenFHE)
 # End of list
 
 echo "FabSim-Lab local CI  (mirrors .github/workflows/ci.yml)"
@@ -234,6 +236,13 @@ fi
 echo
 echo "demonstration"
 run_check "demo smoke configuration runs" bash scripts/demo.sh smoke
+if [ -x build/bin/fabsim_unified_demo ] && [ -x build/bin/fabcrypt_demo ]; then
+    run_check "integrated pipeline (Phase 6)" bash scripts/integrated_demo.sh \
+        projects/fabtwin/config/smoke.json
+else
+    report SKIP "integrated pipeline (Phase 6)" \
+        "fabsim_unified_demo or fabcrypt_demo not built (needs OpenFHE for the latter)"
+fi
 
 # --- summary ---------------------------------------------------------------
 echo
