@@ -40,8 +40,7 @@ FABSIM_TEST(object_key_order_is_preserved) {
 }
 
 FABSIM_TEST(nested_structures_round_trip) {
-    const std::string text =
-        "{\"a\":[1,2,{\"b\":null}],\"c\":{\"d\":[true,false]},\"e\":\"x\"}";
+    const std::string text = "{\"a\":[1,2,{\"b\":null}],\"c\":{\"d\":[true,false]},\"e\":\"x\"}";
     const Json v = Json::parse(text);
     CHECK_EQ(v.dump(), text);
     CHECK_EQ(Json::parse(v.dump()), v);
@@ -118,9 +117,9 @@ FABSIM_TEST(fallback_readers_respect_types) {
 
 FABSIM_TEST(rejects_malformed_input) {
     const char* bad[] = {
-        "",            "{",          "}",            "[1,",         "[1,]",
-        "{\"a\":}",    "{a:1}",      "{\"a\" 1}",    "tru",         "nul",
-        "1 2",         "\"unterminated", "{\"a\":1,}", "[1 2]",     "--1",
+        "",           "{",         "}",   "[1,", "[1,]", "{\"a\":}",
+        "{a:1}",      "{\"a\" 1}", "tru", "nul", "1 2",  "\"unterminated",
+        "{\"a\":1,}", "[1 2]",     "--1",
     };
     for (const char* t : bad) {
         bool threw = false;
@@ -136,8 +135,10 @@ FABSIM_TEST(rejects_malformed_input) {
 FABSIM_TEST(rejects_excessive_nesting) {
     // A hostile or corrupt input must not blow the stack.
     std::string deep;
-    for (int i = 0; i < 200; ++i) deep += '[';
-    for (int i = 0; i < 200; ++i) deep += ']';
+    for (int i = 0; i < 200; ++i)
+        deep += '[';
+    for (int i = 0; i < 200; ++i)
+        deep += ']';
     CHECK_THROWS_AS(Json::parse(deep), JsonError);
 }
 
@@ -170,7 +171,9 @@ FABSIM_TEST(builders_compose_objects) {
     arr.push_back(1);
     arr.push_back(2);
     j["zones"] = arr;
-    CHECK_EQ(j.dump(), std::string("{\"name\":\"ETCH-01\",\"pressure_pa\":0.665,\"online\":true,\"zones\":[1,2]}"));
+    CHECK_EQ(j.dump(),
+             std::string(
+                 "{\"name\":\"ETCH-01\",\"pressure_pa\":0.665,\"online\":true,\"zones\":[1,2]}"));
     // operator[] on an existing key overwrites rather than appending.
     j["name"] = "ETCH-02";
     CHECK_EQ(j.size(), std::size_t(4));

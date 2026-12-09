@@ -39,19 +39,19 @@ namespace fabtwin {
 
 struct SensorConfig {
     std::string name;
-    std::string unit;                  // must be in the telemetry schema unit enum
-    double noise_abs = 0.0;            // 1-sigma absolute noise, in `unit`
-    double noise_rel = 0.0;            // 1-sigma noise as a fraction of the reading
-    double bias = 0.0;                 // fixed calibration offset
-    double resolution = 0.0;           // 0 disables quantization
-    double sample_interval_s = 0.0;    // 0 means "every simulation step"
-    bool clamp_non_negative = true;    // a pressure or flow gauge cannot read below zero
+    std::string unit;                // must be in the telemetry schema unit enum
+    double noise_abs = 0.0;          // 1-sigma absolute noise, in `unit`
+    double noise_rel = 0.0;          // 1-sigma noise as a fraction of the reading
+    double bias = 0.0;               // fixed calibration offset
+    double resolution = 0.0;         // 0 disables quantization
+    double sample_interval_s = 0.0;  // 0 means "every simulation step"
+    bool clamp_non_negative = true;  // a pressure or flow gauge cannot read below zero
 };
 
 class Sensor {
 public:
     Sensor(const SensorConfig& cfg, const fabsim::Rng& parent, const std::string& stream_label)
-        : cfg_(cfg), rng_(parent.derive(stream_label)) {}
+          : cfg_(cfg), rng_(parent.derive(stream_label)) {}
 
     const std::string& name() const { return cfg_.name; }
     const std::string& unit() const { return cfg_.unit; }
@@ -83,8 +83,8 @@ public:
             last_value_ = v;
             last_sample_s_ = sim_time_s;
             has_reading_ = true;
-            last_quality_ = degraded_ ? fabsim::SensorQuality::Degraded
-                                      : fabsim::SensorQuality::Good;
+            last_quality_ =
+                degraded_ ? fabsim::SensorQuality::Degraded : fabsim::SensorQuality::Good;
         } else {
             last_quality_ = fabsim::SensorQuality::Stale;
         }

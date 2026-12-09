@@ -55,12 +55,14 @@ inline std::string& current_case() {
 
 inline void report_failure(const char* file, int line, const std::string& message) {
     ++failure_count();
-    std::fprintf(stderr, "  FAIL %s\n       at %s:%d\n       %s\n",
-                 current_case().c_str(), file, line, message.c_str());
+    std::fprintf(stderr, "  FAIL %s\n       at %s:%d\n       %s\n", current_case().c_str(), file,
+                 line, message.c_str());
 }
 
 struct Registrar {
-    Registrar(const char* name, std::function<void()> fn) { registry().push_back({name, std::move(fn)}); }
+    Registrar(const char* name, std::function<void()> fn) {
+        registry().push_back({name, std::move(fn)});
+    }
 };
 
 inline int run_all(const char* binary_name) {
@@ -76,8 +78,7 @@ inline int run_all(const char* binary_name) {
         } catch (const CaseAborted&) {
             // already reported
         } catch (const std::exception& e) {
-            report_failure("<case body>", 0,
-                           std::string("uncaught exception: ") + e.what());
+            report_failure("<case body>", 0, std::string("uncaught exception: ") + e.what());
         } catch (...) {
             report_failure("<case body>", 0, "uncaught non-std exception");
         }
@@ -87,8 +88,8 @@ inline int run_all(const char* binary_name) {
             std::fprintf(stderr, "  ok   %s\n", c.name);
         }
     }
-    std::fprintf(stderr, "[%s] %d case(s), %d failed, %d assertion failure(s)\n",
-                 binary_name, cases_run, cases_failed, failure_count());
+    std::fprintf(stderr, "[%s] %d case(s), %d failed, %d assertion failure(s)\n", binary_name,
+                 cases_run, cases_failed, failure_count());
     return failure_count() == 0 ? 0 : 1;
 }
 
@@ -102,13 +103,15 @@ inline bool approx_equal(double a, double b, double rel_tol, double abs_tol) {
 
 }  // namespace fabsim::test
 
-#define FABSIM_TEST(name)                                                        \
-    static void fabsim_test_##name();                                            \
+#define FABSIM_TEST(name)                                                          \
+    static void fabsim_test_##name();                                              \
     static ::fabsim::test::Registrar fabsim_reg_##name(#name, fabsim_test_##name); \
     static void fabsim_test_##name()
 
-#define FABSIM_TEST_MAIN()                                                       \
-    int main(int, char** argv) { return ::fabsim::test::run_all(argv[0]); }
+#define FABSIM_TEST_MAIN()                       \
+    int main(int, char** argv) {                 \
+        return ::fabsim::test::run_all(argv[0]); \
+    }
 
 #define FABSIM_FAIL_(msg) ::fabsim::test::report_failure(__FILE__, __LINE__, (msg))
 
@@ -117,21 +120,20 @@ inline bool approx_equal(double a, double b, double rel_tol, double abs_tol) {
         if (!(cond)) FABSIM_FAIL_(std::string("CHECK(") + #cond + ") is false"); \
     } while (0)
 
-#define CHECK_MSG(cond, msg)                                                     \
-    do {                                                                         \
-        if (!(cond))                                                             \
-            FABSIM_FAIL_(std::string("CHECK(") + #cond + ") is false: " + (msg));\
+#define CHECK_MSG(cond, msg)                                                               \
+    do {                                                                                   \
+        if (!(cond)) FABSIM_FAIL_(std::string("CHECK(") + #cond + ") is false: " + (msg)); \
     } while (0)
 
-#define FABSIM_CHECK_CMP_(a, b, op)                                              \
-    do {                                                                         \
-        auto fabsim_a_ = (a);                                                    \
-        auto fabsim_b_ = (b);                                                    \
-        if (!(fabsim_a_ op fabsim_b_)) {                                         \
-            FABSIM_FAIL_(std::string("expected ") + #a + " " #op " " + #b +      \
-                         ", got " + ::fabsim::test::to_text(fabsim_a_) +         \
-                         " vs " + ::fabsim::test::to_text(fabsim_b_));           \
-        }                                                                        \
+#define FABSIM_CHECK_CMP_(a, b, op)                                                    \
+    do {                                                                               \
+        auto fabsim_a_ = (a);                                                          \
+        auto fabsim_b_ = (b);                                                          \
+        if (!(fabsim_a_ op fabsim_b_)) {                                               \
+            FABSIM_FAIL_(std::string("expected ") + #a + " " #op " " + #b + ", got " + \
+                         ::fabsim::test::to_text(fabsim_a_) + " vs " +                 \
+                         ::fabsim::test::to_text(fabsim_b_));                          \
+        }                                                                              \
     } while (0)
 
 #define CHECK_EQ(a, b) FABSIM_CHECK_CMP_(a, b, ==)
@@ -143,66 +145,70 @@ inline bool approx_equal(double a, double b, double rel_tol, double abs_tol) {
 
 // Relative-or-absolute tolerance comparison. Default tolerances suit the
 // simulation's double-precision physics; pass explicit ones for tight checks.
-#define CHECK_NEAR(a, b, abs_tol)                                                \
-    do {                                                                         \
-        double fabsim_a_ = static_cast<double>(a);                               \
-        double fabsim_b_ = static_cast<double>(b);                               \
-        if (!::fabsim::test::approx_equal(fabsim_a_, fabsim_b_, 0.0, (abs_tol))) {\
-            FABSIM_FAIL_(std::string("expected ") + #a + " within " +            \
-                         ::fabsim::test::to_text(static_cast<double>(abs_tol)) + \
-                         " of " + #b + ", got " +                                \
-                         ::fabsim::test::to_text(fabsim_a_) + " vs " +           \
-                         ::fabsim::test::to_text(fabsim_b_));                    \
-        }                                                                        \
+#define CHECK_NEAR(a, b, abs_tol)                                                              \
+    do {                                                                                       \
+        double fabsim_a_ = static_cast<double>(a);                                             \
+        double fabsim_b_ = static_cast<double>(b);                                             \
+        if (!::fabsim::test::approx_equal(fabsim_a_, fabsim_b_, 0.0, (abs_tol))) {             \
+            FABSIM_FAIL_(std::string("expected ") + #a + " within " +                          \
+                         ::fabsim::test::to_text(static_cast<double>(abs_tol)) + " of " + #b + \
+                         ", got " + ::fabsim::test::to_text(fabsim_a_) + " vs " +              \
+                         ::fabsim::test::to_text(fabsim_b_));                                  \
+        }                                                                                      \
     } while (0)
 
-#define CHECK_REL(a, b, rel_tol)                                                 \
-    do {                                                                         \
-        double fabsim_a_ = static_cast<double>(a);                               \
-        double fabsim_b_ = static_cast<double>(b);                               \
-        if (!::fabsim::test::approx_equal(fabsim_a_, fabsim_b_, (rel_tol), 0.0)) {\
-            FABSIM_FAIL_(std::string("expected ") + #a + " within relative " +   \
-                         ::fabsim::test::to_text(static_cast<double>(rel_tol)) + \
-                         " of " + #b + ", got " +                                \
-                         ::fabsim::test::to_text(fabsim_a_) + " vs " +           \
-                         ::fabsim::test::to_text(fabsim_b_));                    \
-        }                                                                        \
+#define CHECK_REL(a, b, rel_tol)                                                               \
+    do {                                                                                       \
+        double fabsim_a_ = static_cast<double>(a);                                             \
+        double fabsim_b_ = static_cast<double>(b);                                             \
+        if (!::fabsim::test::approx_equal(fabsim_a_, fabsim_b_, (rel_tol), 0.0)) {             \
+            FABSIM_FAIL_(std::string("expected ") + #a + " within relative " +                 \
+                         ::fabsim::test::to_text(static_cast<double>(rel_tol)) + " of " + #b + \
+                         ", got " + ::fabsim::test::to_text(fabsim_a_) + " vs " +              \
+                         ::fabsim::test::to_text(fabsim_b_));                                  \
+        }                                                                                      \
     } while (0)
 
-#define REQUIRE(cond)                                                            \
-    do {                                                                         \
-        if (!(cond)) {                                                           \
-            FABSIM_FAIL_(std::string("REQUIRE(") + #cond + ") is false");         \
-            throw ::fabsim::test::CaseAborted{};                                 \
-        }                                                                        \
+#define REQUIRE(cond)                                                     \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            FABSIM_FAIL_(std::string("REQUIRE(") + #cond + ") is false"); \
+            throw ::fabsim::test::CaseAborted{};                          \
+        }                                                                 \
     } while (0)
 
 // Asserts that expr throws ExcType. Anything else (no throw, or a different
 // type) is a failure.
-#define CHECK_THROWS_AS(expr, ExcType)                                           \
-    do {                                                                         \
-        bool fabsim_threw_ = false;                                              \
-        bool fabsim_wrong_ = false;                                              \
-        try {                                                                    \
-            (void)(expr);                                                        \
-        } catch (const ExcType&) {                                               \
-            fabsim_threw_ = true;                                                \
-        } catch (...) {                                                          \
-            fabsim_wrong_ = true;                                                \
-        }                                                                        \
-        if (fabsim_wrong_)                                                       \
+#define CHECK_THROWS_AS(expr, ExcType)                                                        \
+    do {                                                                                      \
+        bool fabsim_threw_ = false;                                                           \
+        bool fabsim_wrong_ = false;                                                           \
+        try {                                                                                 \
+            (void)(expr);                                                                     \
+        } catch (const ExcType&) {                                                            \
+            fabsim_threw_ = true;                                                             \
+        } catch (...) {                                                                       \
+            fabsim_wrong_ = true;                                                             \
+        }                                                                                     \
+        if (fabsim_wrong_)                                                                    \
             FABSIM_FAIL_(std::string(#expr) + " threw an unexpected type, wanted " #ExcType); \
-        else if (!fabsim_threw_)                                                 \
-            FABSIM_FAIL_(std::string(#expr) + " did not throw " #ExcType);        \
+        else if (!fabsim_threw_)                                                              \
+            FABSIM_FAIL_(std::string(#expr) + " did not throw " #ExcType);                    \
     } while (0)
 
 namespace fabsim::test {
 
 // Stringification used by the comparison macros. Deliberately small: the only
 // types compared in this codebase's tests are arithmetic types and strings.
-inline std::string to_text(const std::string& v) { return "\"" + v + "\""; }
-inline std::string to_text(const char* v) { return std::string("\"") + (v ? v : "(null)") + "\""; }
-inline std::string to_text(bool v) { return v ? "true" : "false"; }
+inline std::string to_text(const std::string& v) {
+    return "\"" + v + "\"";
+}
+inline std::string to_text(const char* v) {
+    return std::string("\"") + (v ? v : "(null)") + "\"";
+}
+inline std::string to_text(bool v) {
+    return v ? "true" : "false";
+}
 template <typename T>
 inline std::string to_text(const T& v) {
     if constexpr (std::is_floating_point_v<T>) {

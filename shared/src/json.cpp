@@ -219,8 +219,8 @@ private:
                 case 'u': {
                     unsigned cp = parse_hex4();
                     // Combine a surrogate pair if one follows.
-                    if (cp >= 0xD800 && cp <= 0xDBFF && i_ + 1 < s_.size() &&
-                        s_[i_] == '\\' && s_[i_ + 1] == 'u') {
+                    if (cp >= 0xD800 && cp <= 0xDBFF && i_ + 1 < s_.size() && s_[i_] == '\\' &&
+                        s_[i_ + 1] == 'u') {
                         std::size_t save = i_;
                         i_ += 2;
                         unsigned lo = parse_hex4();
@@ -259,7 +259,8 @@ private:
             is_double = true;
             ++i_;
             if (i_ < s_.size() && (s_[i_] == '-' || s_[i_] == '+')) ++i_;
-            while (i_ < s_.size() && s_[i_] >= '0' && s_[i_] <= '9') ++i_;
+            while (i_ < s_.size() && s_[i_] >= '0' && s_[i_] <= '9')
+                ++i_;
         }
         if (!any_digit) fail("invalid number");
         std::string tok = s_.substr(start, i_ - start);
@@ -323,7 +324,9 @@ Json::Object& Json::as_object() {
     return object_;
 }
 
-bool Json::contains(const std::string& key) const { return find(key) != nullptr; }
+bool Json::contains(const std::string& key) const {
+    return find(key) != nullptr;
+}
 
 const Json* Json::find(const std::string& key) const {
     if (type_ != Type::Object) return nullptr;
@@ -398,13 +401,34 @@ std::string json_escape(const std::string& s) {
     for (char ch : s) {
         const unsigned char c = static_cast<unsigned char>(ch);
         switch (c) {
-            case '"': out += '\\'; out += '"'; break;
-            case '\\': out += '\\'; out += '\\'; break;
-            case '\b': out += '\\'; out += 'b'; break;
-            case '\f': out += '\\'; out += 'f'; break;
-            case '\n': out += '\\'; out += 'n'; break;
-            case '\r': out += '\\'; out += 'r'; break;
-            case '\t': out += '\\'; out += 't'; break;
+            case '"':
+                out += '\\';
+                out += '"';
+                break;
+            case '\\':
+                out += '\\';
+                out += '\\';
+                break;
+            case '\b':
+                out += '\\';
+                out += 'b';
+                break;
+            case '\f':
+                out += '\\';
+                out += 'f';
+                break;
+            case '\n':
+                out += '\\';
+                out += 'n';
+                break;
+            case '\r':
+                out += '\\';
+                out += 'r';
+                break;
+            case '\t':
+                out += '\\';
+                out += 't';
+                break;
             default:
                 if (c < 0x20) {
                     char buf[8];
@@ -442,8 +466,10 @@ std::string json_number_to_string(double v) {
 void Json::dump_to(std::string& out, int indent, int depth) const {
     const bool pretty = indent >= 0;
     const std::size_t step = pretty ? static_cast<std::size_t>(indent) : 0;
-    const std::string pad = pretty ? std::string(step * (static_cast<std::size_t>(depth) + 1), ' ') : std::string();
-    const std::string pad_close = pretty ? std::string(step * static_cast<std::size_t>(depth), ' ') : std::string();
+    const std::string pad =
+        pretty ? std::string(step * (static_cast<std::size_t>(depth) + 1), ' ') : std::string();
+    const std::string pad_close =
+        pretty ? std::string(step * static_cast<std::size_t>(depth), ' ') : std::string();
 
     switch (type_) {
         case Type::Null: out += "null"; return;

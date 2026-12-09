@@ -118,7 +118,7 @@ void set_log_file(const std::string& path) {
 }
 
 void log_record(LogLevel level, const char* component, const std::string& message,
-                std::vector<LogField> fields) {
+                const std::vector<LogField>& fields) {
     auto& s = state();
     if (level == LogLevel::Warn) s.warn_count.fetch_add(1);
     if (level == LogLevel::Error) s.error_count.fetch_add(1);
@@ -136,7 +136,7 @@ void log_record(LogLevel level, const char* component, const std::string& messag
         line += ",\"level\":";
         line += json_escape(to_string(level));
         line += ",\"component\":";
-        line += json_escape(component ? component : "");
+        line += json_escape(component != nullptr ? component : "");
         line += ",\"message\":";
         line += json_escape(message);
         for (const auto& f : fields) {
@@ -151,9 +151,10 @@ void log_record(LogLevel level, const char* component, const std::string& messag
         line += "  ";
         line += to_string(level);
         // Pad the level to a fixed width so the columns line up.
-        for (std::size_t pad = std::string(to_string(level)).size(); pad < 5; ++pad) line += ' ';
+        for (std::size_t pad = std::string(to_string(level)).size(); pad < 5; ++pad)
+            line += ' ';
         line += "  ";
-        line += component ? component : "";
+        line += component != nullptr ? component : "";
         line += "  ";
         line += message;
         for (const auto& f : fields) {

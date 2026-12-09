@@ -1,0 +1,314 @@
+name: CI
+
+# Runs on ubuntu-latest, which is the closest hosted match to the reference
+# environment (WSL Ubuntu 24.04, see docs/DESIGN_DECISIONS/0001).
+#
+# What is deliberately NOT here: any job that claims to execute CUDA.
+# GitHub-hosted runners have no NVIDIA GPU. The cuda-compile job below proves
+# the CUDA sources still compile for sm_75; actually *running* them requires
+# local or self-hosted hardware and is reported as such in docs/BENCHMARKS.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # The build the project actually claims: CPU-only, no dependencies, warnings
+  # as errors.
+  # ---------------------------------------------------------------------------
+  cpp-build-and-test:
+    name: C++ build and test (${{ matrix.compiler }}, ${{ matrix.build_type }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            build_type: Release
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            build_type: Debug
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+            build_type: Release
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record the toolchain
+        run: |
+          ${CXX} --version
+          cmake --version
+          nproc
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+                -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+                -DFABSIM_WERROR=ON \
+                -DFABSIM_ENABLE_CUDA=OFF
+
+      - name: Build
+        run: cmake --build build -j "$(nproc)"
+
+      - name: Test
+        working-directory: build
+        run: ctest --output-on-failure
+
+      - name: Test case counts
+        run: bash scripts/run_tests.sh build
+
+  # ---------------------------------------------------------------------------
+  # The project claims the CPU-only build needs nothing but a compiler and
+  # CMake. This job checks that claim in a container with no extras rather than
+  # trusting the runner image, which has plenty installed.
+  # ---------------------------------------------------------------------------
+  no-dependency-build:
+    name: Build with only a compiler and CMake
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - name: Install exactly the documented prerequisites
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              g++ cmake make ca-certificates
+          g++ --version
+          cmake --version
+
+      - uses: actions/checkout@v4
+
+      - name: Configure and build with nothing else present
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j "$(nproc)"
+
+      - name: Test
+        working-directory: build
+        run: ctest --output-on-failure
+
+  # ---------------------------------------------------------------------------
+  # Schemas are the cross-project contract, so they get their own gate.
+  # ---------------------------------------------------------------------------
+  schemas:
+    name: Schema conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install jsonschema
+        # The conformance test runs on a bare Python with its bundled
+        # validator; installing the real one here makes CI cross-check both,
+        # and the test fails if they disagree.
+        run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
+
+      - name: Every schema is valid JSON
+        run: |
+          for f in shared/schemas/v1/*.json; do
+            python -c "import json,sys;json.load(open(sys.argv[1]))" "$f"
+            echo "ok  $f"
+          done
+
+      - name: Build the simulator
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j "$(nproc)" --target fabtwin_sim
+
+      - name: Validate real emitted events against the schemas
+        run: python3 tests/test_schema_conformance.py
+
+  # ---------------------------------------------------------------------------
+  # Determinism is a load-bearing claim, so CI re-derives it rather than
+  # trusting the in-process test alone: two separate simulator invocations must
+  # produce logs that differ only in their wall-clock timestamps.
+  # ---------------------------------------------------------------------------
+  determinism:
+    name: Reproducibility across processes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j "$(nproc)" --target fabtwin_sim
+
+      - name: Run the same configuration twice in separate processes
+        run: |
+          mkdir -p runs
+          for n in a b; do
+            ./build/bin/fabtwin_sim \
+                --config projects/fabtwin/config/smoke.json \
+                --out "runs/${n}.ndjson" --log-level error > /dev/null
+          done
+
+      - name: The logs must differ only in timestamp_utc
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          def strip(path):
+              out = []
+              for line in open(path, encoding="utf-8"):
+                  line = line.strip()
+                  if not line:
+                      continue
+                  event = json.loads(line)
+                  event.pop("timestamp_utc", None)
+                  out.append(json.dumps(event, sort_keys=True))
+              return out
+          a, b = strip("runs/a.ndjson"), strip("runs/b.ndjson")
+          if not a:
+              sys.exit("the run produced no events")
+          if len(a) != len(b):
+              sys.exit(f"event counts differ: {len(a)} vs {len(b)}")
+          for i, (x, y) in enumerate(zip(a, b)):
+              if x != y:
+                  sys.exit(f"runs diverge at event {i}:\n  {x}\n  {y}")
+          print(f"OK: {len(a)} events identical across two processes")
+          PY
+
+  # ---------------------------------------------------------------------------
+  # Static analysis and formatting. Non-blocking where the tool is advisory;
+  # blocking where it is a real correctness signal.
+  # ---------------------------------------------------------------------------
+  static-analysis:
+    name: clang-tidy and clang-format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-tidy clang-format
+          clang-tidy --version
+          clang-format --version
+
+      - name: Generate the compile database
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: clang-format
+        run: |
+          mapfile -t files < <(git ls-files '*.cpp' '*.hpp' '*.cu' '*.cuh')
+          clang-format --dry-run --Werror "${files[@]}"
+
+      - name: clang-tidy
+        run: |
+          mapfile -t files < <(git ls-files 'shared/src/*.cpp' 'projects/*/src/*.cpp')
+          clang-tidy -p build "${files[@]}"
+
+  python-lint:
+    name: Python lint and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the tools
+        run: python -m pip install --disable-pip-version-check ruff==0.8.4 mypy==1.14.0
+
+      - name: ruff
+        run: ruff check scripts tests
+
+      - name: ruff format
+        run: ruff format --check scripts tests
+
+      - name: mypy
+        run: mypy --ignore-missing-imports scripts tests
+
+  # ---------------------------------------------------------------------------
+  # Documentation must not make claims the repository cannot support, and must
+  # not contain dangling internal links.
+  # ---------------------------------------------------------------------------
+  docs:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check internal links and required documents
+        run: python3 scripts/check_docs.py
+
+  # ---------------------------------------------------------------------------
+  # Secrets must never enter the repository.
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # CUDA: compile only. See the note at the top of this file.
+  # ---------------------------------------------------------------------------
+  cuda-compile:
+    name: CUDA compile for sm_75 (no execution)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there any CUDA source to compile yet?
+        id: probe
+        run: |
+          if git ls-files '*.cu' '*.cuh' | grep -q .; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No CUDA sources in the tree yet; nothing to compile."
+          fi
+
+      - name: Install the CUDA toolkit
+        if: steps.probe.outputs.present == 'true'
+        uses: Jimver/cuda-toolkit@v0.2.19
+        with:
+          cuda: '12.6.0'
+          method: network
+          sub-packages: '["nvcc"]'
+
+      - name: Configure and compile the CUDA targets
+        if: steps.probe.outputs.present == 'true'
+        run: |
+          # A hosted runner has no GPU, so this builds the device code and
+          # links it; it does not and cannot run it.
+          cmake -S . -B build-cuda \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DFABSIM_ENABLE_CUDA=ON \
+                -DCMAKE_CUDA_ARCHITECTURES=75
+          cmake --build build-cuda -j "$(nproc)"
+
+      - name: Say plainly that no GPU test ran
+        if: steps.probe.outputs.present == 'true'
+        run: |
+          echo "CUDA sources compiled for sm_75."
+          echo "NO GPU TEST RAN: hosted runners have no NVIDIA GPU."
+          echo "GPU execution results come only from the documented local hardware."

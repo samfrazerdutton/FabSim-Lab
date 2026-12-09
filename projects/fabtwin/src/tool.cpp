@@ -101,11 +101,11 @@ ToolConfig ToolConfig::from_config(const fabsim::Config& cfg) {
         throw fabsim::ConfigError("config (" + cfg.origin() + "): a 'chambers' object is required");
     }
     for (const auto& id : cfg.keys("chambers")) {
-        t.chambers.push_back(
-            ChamberConfig::from_config(cfg.section("chambers." + id), id));
+        t.chambers.push_back(ChamberConfig::from_config(cfg.section("chambers." + id), id));
     }
     if (t.chambers.empty()) {
-        throw fabsim::ConfigError("config (" + cfg.origin() + "): at least one chamber is required");
+        throw fabsim::ConfigError("config (" + cfg.origin() +
+                                  "): at least one chamber is required");
     }
 
     // --- load locks ------------------------------------------------------
@@ -141,8 +141,10 @@ ToolConfig ToolConfig::from_config(const fabsim::Config& cfg) {
     // Equipment identifiers must be unique: the whole event stream is routed
     // by them, so a duplicate would silently merge two machines.
     std::vector<std::string> ids;
-    for (const auto& c : t.chambers) ids.push_back(c.equipment_id);
-    for (const auto& l : t.loadlocks) ids.push_back(l.equipment_id);
+    for (const auto& c : t.chambers)
+        ids.push_back(c.equipment_id);
+    for (const auto& l : t.loadlocks)
+        ids.push_back(l.equipment_id);
     ids.push_back(t.robot.equipment_id);
     std::vector<std::string> sorted = ids;
     std::sort(sorted.begin(), sorted.end());
@@ -171,7 +173,8 @@ fabsim::Json RunSummary::to_json() const {
     j["robot_utilization"] = robot_utilization;
     j["throughput_wafers_per_hour"] = throughput_wph;
     fabsim::Json util = fabsim::Json::object();
-    for (const auto& kv : chamber_utilization) util[kv.first] = kv.second;
+    for (const auto& kv : chamber_utilization)
+        util[kv.first] = kv.second;
     j["chamber_utilization"] = util;
     j["fault_manifest"] = fault_manifest;
     return j;
@@ -182,10 +185,10 @@ fabsim::Json RunSummary::to_json() const {
 // ---------------------------------------------------------------------------
 
 ClusterTool::ClusterTool(ToolConfig cfg, fabsim::EventBus& bus)
-    : cfg_(std::move(cfg)),
-      bus_(bus),
-      publisher_(bus, "fabtwin", cfg_.facility_id, cfg_.seed),
-      rng_(cfg_.seed) {
+      : cfg_(std::move(cfg)),
+        bus_(bus),
+        publisher_(bus, "fabtwin", cfg_.facility_id, cfg_.seed),
+        rng_(cfg_.seed) {
     recipe_ = cfg_.find_recipe(cfg_.recipe_id);
     if (!recipe_) {
         throw std::invalid_argument("fabtwin/tool: recipe '" + cfg_.recipe_id + "' not found");
@@ -263,10 +266,10 @@ void ClusterTool::publish_wafer_event(const Wafer& w, fabsim::WaferStage stage, 
     }
     if (!abort_reason.empty()) p.abort_reason = abort_reason;
 
-    const std::string& equipment = w.assigned_chamber.empty()
-                                       ? (w.assigned_loadlock.empty() ? cfg_.tool_id
-                                                                      : w.assigned_loadlock)
-                                       : w.assigned_chamber;
+    const std::string& equipment =
+        w.assigned_chamber.empty()
+            ? (w.assigned_loadlock.empty() ? cfg_.tool_id : w.assigned_loadlock)
+            : w.assigned_chamber;
     publisher_.publish(fabsim::EventType::WaferProcessEvent, sim_time_s_, equipment, p.to_json());
 }
 
@@ -289,8 +292,8 @@ void ClusterTool::publish_telemetry() {
         publisher_.publish(fabsim::EventType::EquipmentTelemetry, sim_time_s_, l->equipment_id(),
                            l->telemetry(sim_time_s_).to_json());
     }
-    publisher_.publish(fabsim::EventType::EquipmentTelemetry, sim_time_s_,
-                       robot_->equipment_id(), robot_->telemetry(sim_time_s_).to_json());
+    publisher_.publish(fabsim::EventType::EquipmentTelemetry, sim_time_s_, robot_->equipment_id(),
+                       robot_->telemetry(sim_time_s_).to_json());
     last_telemetry_s_ = sim_time_s_;
 }
 
@@ -298,11 +301,12 @@ double ClusterTool::initialize() {
     if (initialized_) return 0.0;
     const double start = sim_time_s_;
 
-    for (auto& c : chambers_) c->request_pumpdown();
+    for (auto& c : chambers_)
+        c->request_pumpdown();
     LOG_INFO(kComponent, "initializing tool", fabsim::field("tool", cfg_.tool_id),
              fabsim::field("chambers", chambers_.size()),
-             fabsim::field("loadlocks", loadlocks_.size()),
-             fabsim::field("recipe", cfg_.recipe_id), fabsim::field("lot_size", cfg_.lot_size));
+             fabsim::field("loadlocks", loadlocks_.size()), fabsim::field("recipe", cfg_.recipe_id),
+             fabsim::field("lot_size", cfg_.lot_size));
 
     // Pump every chamber to base before admitting the first wafer. Bounded so
     // a misconfigured vacuum system fails loudly instead of hanging.
@@ -313,7 +317,8 @@ double ClusterTool::initialize() {
             c->step(cfg_.dt_s, sim_time_s_, faults_);
             if (c->phase() != ChamberPhase::AtBasePressure) all_at_base = false;
         }
-        for (auto& l : loadlocks_) l->step(cfg_.dt_s, 0.0);
+        for (auto& l : loadlocks_)
+            l->step(cfg_.dt_s, 0.0);
         robot_->step(cfg_.dt_s);
         sim_time_s_ += cfg_.dt_s;
         if (sim_time_s_ - last_telemetry_s_ >= cfg_.telemetry_interval_s) publish_telemetry();
@@ -498,7 +503,8 @@ void ClusterTool::step_once() {
     // Fixed advance order. This ordering is part of the determinism contract:
     // plant first, then transport, then scheduling, so a decision is always
     // made against the state at the end of the step.
-    for (auto& c : chambers_) c->step(cfg_.dt_s, sim_time_s_, faults_);
+    for (auto& c : chambers_)
+        c->step(cfg_.dt_s, sim_time_s_, faults_);
     for (auto& l : loadlocks_) {
         l->step(cfg_.dt_s, faults_.applied(FaultKind::ChamberLeak, l->equipment_id(), sim_time_s_));
     }
@@ -541,17 +547,16 @@ RunSummary ClusterTool::run() {
 RunSummary ClusterTool::summary() const {
     RunSummary s;
     s.sim_time_s = sim_time_s_;
-    s.wafers_started = static_cast<std::int64_t>(wafers_.size()) -
-                       static_cast<std::int64_t>(queue_.size());
+    s.wafers_started =
+        static_cast<std::int64_t>(wafers_.size()) - static_cast<std::int64_t>(queue_.size());
     s.wafers_completed = wafers_completed_;
     s.wafers_aborted = wafers_aborted_;
     s.wafers_within_spec = wafers_within_spec_;
     s.events_published = bus_.published();
     s.robot_moves = robot_->moves_completed();
     s.robot_utilization = robot_->utilization();
-    s.throughput_wph = sim_time_s_ > 0.0
-                           ? static_cast<double>(wafers_completed_) * 3600.0 / sim_time_s_
-                           : 0.0;
+    s.throughput_wph =
+        sim_time_s_ > 0.0 ? static_cast<double>(wafers_completed_) * 3600.0 / sim_time_s_ : 0.0;
     for (const auto& c : chambers_) {
         s.chamber_utilization.emplace_back(c->equipment_id(), c->utilization());
     }

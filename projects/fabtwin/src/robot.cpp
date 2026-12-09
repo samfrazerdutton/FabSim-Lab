@@ -45,7 +45,7 @@ const char* to_string(LoadlockState s) {
 // ---------------------------------------------------------------------------
 
 Robot::Robot(const RobotConfig& cfg, const fabsim::Rng& rng)
-    : cfg_(cfg), rng_(rng.derive(cfg.equipment_id)) {
+      : cfg_(cfg), rng_(rng.derive(cfg.equipment_id)) {
     if (!fabsim::is_valid_identifier(cfg_.equipment_id)) {
         bad_arg("equipment_id '" + cfg_.equipment_id + "' is not a valid schema identifier");
     }
@@ -113,8 +113,8 @@ fabsim::TelemetryPayload Robot::telemetry(double sim_time_s) {
     double current_a = 0.15;  // holding current when idle
     if (state_ == RobotState::Moving && last_duration_s_ > 0.0) {
         const double u = std::clamp(progress_s_ / last_duration_s_, 0.0, 1.0);
-        extension_mm = cfg_.arm_extension_mm * 0.5 *
-                       (1.0 - std::cos(2.0 * 3.14159265358979323846 * u));
+        extension_mm =
+            cfg_.arm_extension_mm * 0.5 * (1.0 - std::cos(2.0 * 3.14159265358979323846 * u));
         // Current peaks during acceleration and deceleration, i.e. at the ends.
         const double accel_shape = std::fabs(std::cos(2.0 * 3.14159265358979323846 * u));
         current_a = 0.3 + (cfg_.max_motor_current_a - 0.3) * accel_shape;
@@ -126,8 +126,7 @@ fabsim::TelemetryPayload Robot::telemetry(double sim_time_s) {
                          fabsim::SensorQuality::Good});
     p.sensors.push_back({"robot_moves_completed", static_cast<double>(moves_), "count",
                          fabsim::SensorQuality::Good});
-    p.sensors.push_back({"robot_utilization", utilization(), "ratio",
-                         fabsim::SensorQuality::Good});
+    p.sensors.push_back({"robot_utilization", utilization(), "ratio", fabsim::SensorQuality::Good});
     return p;
 }
 
@@ -156,7 +155,7 @@ VacuumConfig loadlock_vacuum_config(const LoadlockConfig& cfg) {
 }  // namespace
 
 Loadlock::Loadlock(const LoadlockConfig& cfg, const fabsim::Rng& rng)
-    : cfg_(cfg), rng_(rng.derive(cfg.equipment_id)), vacuum_(loadlock_vacuum_config(cfg)) {
+      : cfg_(cfg), rng_(rng.derive(cfg.equipment_id)), vacuum_(loadlock_vacuum_config(cfg)) {
     if (!fabsim::is_valid_identifier(cfg_.equipment_id)) {
         bad_arg("equipment_id '" + cfg_.equipment_id + "' is not a valid schema identifier");
     }
@@ -244,8 +243,7 @@ void Loadlock::step(double dt_s, double extra_leak_pa_m3_s) {
             vacuum_.step(dt_s, 0.0, 1.0);
             return;
 
-        case LoadlockState::AtAtmosphere:
-            return;
+        case LoadlockState::AtAtmosphere: return;
     }
 }
 
@@ -257,11 +255,11 @@ fabsim::TelemetryPayload Loadlock::telemetry(double sim_time_s) {
     if (occupied()) p.wafer_id = occupant_;
 
     const double noise = rng_.normal(0.0, 1.0);
-    const double pressure = std::max(0.0, vacuum_.pressure_pa() *
-                                              (1.0 + 0.004 * noise) + 0.002 * noise);
+    const double pressure =
+        std::max(0.0, vacuum_.pressure_pa() * (1.0 + 0.004 * noise) + 0.002 * noise);
     p.sensors.push_back({"loadlock_pressure", pressure, "Pa", fabsim::SensorQuality::Good});
-    p.sensors.push_back({"loadlock_occupied", occupied() ? 1.0 : 0.0, "count",
-                         fabsim::SensorQuality::Good});
+    p.sensors.push_back(
+        {"loadlock_occupied", occupied() ? 1.0 : 0.0, "count", fabsim::SensorQuality::Good});
     p.sensors.push_back({"loadlock_cycles", cycles_, "count", fabsim::SensorQuality::Good});
     return p;
 }

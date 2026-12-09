@@ -83,7 +83,8 @@ FABSIM_TEST(anti_windup_holds_the_integral_with_positive_gains) {
     c.out_max = 1.0;
     PiController pi(c);
     // Drive hard into the upper limit for a long time.
-    for (int i = 0; i < 1000; ++i) pi.update(100.0, 0.0, 0.1);
+    for (int i = 0; i < 1000; ++i)
+        pi.update(100.0, 0.0, 0.1);
     CHECK(pi.saturated());
     const double wound = pi.integral();
     // The integral must not have grown without bound: with conditional
@@ -208,7 +209,8 @@ FABSIM_TEST(reset_clears_state_and_preload_sets_the_command) {
     c.out_min = 0.0;
     c.out_max = 10.0;
     PiController pi(c);
-    for (int i = 0; i < 50; ++i) pi.update(5.0, 0.0, 0.1);
+    for (int i = 0; i < 50; ++i)
+        pi.update(5.0, 0.0, 0.1);
     CHECK_GT(pi.integral(), 0.0);
 
     pi.reset();

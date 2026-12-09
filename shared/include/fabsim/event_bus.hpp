@@ -133,8 +133,7 @@ private:
 // a gap in them means a genuinely dropped event.
 class Publisher {
 public:
-    Publisher(EventBus& bus, std::string producer, std::string facility_id,
-              std::uint64_t run_seed);
+    Publisher(EventBus& bus, std::string producer, std::string facility_id, std::uint64_t run_seed);
 
     // equipment_id may be empty for a facility-level event.
     void publish(EventType type, double sim_time_s, const std::string& equipment_id,

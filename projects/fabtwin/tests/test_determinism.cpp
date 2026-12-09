@@ -85,7 +85,8 @@ std::string read_file(const std::string& path) {
     std::string out;
     char buf[8192];
     std::size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+        out.append(buf, n);
     std::fclose(f);
     return out;
 }
@@ -139,7 +140,8 @@ FABSIM_TEST(event_ids_are_reproducible_and_unique_within_a_run) {
     tool.run();
 
     std::vector<std::string> ids;
-    for (const auto& e : sink->events()) ids.push_back(e.event_id);
+    for (const auto& e : sink->events())
+        ids.push_back(e.event_id);
     REQUIRE(!ids.empty());
 
     std::vector<std::string> sorted = ids;
@@ -199,7 +201,8 @@ FABSIM_TEST(a_written_log_replays_to_the_same_events) {
         bus.add_sink(mem);
         ClusterTool tool(ToolConfig::from_config(config_with_seed(5150)), bus);
         tool.run();
-        for (const auto& e : mem->events()) live.push_back(e.to_json().dump());
+        for (const auto& e : mem->events())
+            live.push_back(e.to_json().dump());
         CHECK_EQ(file_sink->events_written(), static_cast<std::int64_t>(live.size()));
     }
 

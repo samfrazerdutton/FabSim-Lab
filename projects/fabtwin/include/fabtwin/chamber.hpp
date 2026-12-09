@@ -41,11 +41,11 @@ namespace fabtwin {
 struct RecipeStep {
     std::string name = "step";
     double duration_s = 30.0;
-    double pressure_target_pa = 2.67;   // ~20 mTorr
+    double pressure_target_pa = 2.67;  // ~20 mTorr
     double gas_flow_sccm = 200.0;
     double rf_power_w = 1500.0;
-    double chuck_setpoint_k = 338.15;   // 65 degC
-    double he_pressure_pa = 1333.0;     // ~10 Torr backside helium
+    double chuck_setpoint_k = 338.15;  // 65 degC
+    double he_pressure_pa = 1333.0;    // ~10 Torr backside helium
     bool plasma_on = true;
     // The step is held in stabilization until both loops are inside tolerance
     // or the timeout expires. A timeout is recorded, not hidden: the resulting

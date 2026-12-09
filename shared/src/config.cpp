@@ -34,7 +34,8 @@ Config Config::from_file(const std::string& path) {
     } catch (const JsonError& e) {
         throw ConfigError(std::string("config: ") + e.what());
     }
-    if (!root.is_object()) throw ConfigError("config: '" + path + "' must contain a JSON object at the top level");
+    if (!root.is_object())
+        throw ConfigError("config: '" + path + "' must contain a JSON object at the top level");
     Config c(std::move(root));
     c.origin_ = path;
     return c;
@@ -47,7 +48,8 @@ Config Config::from_string(const std::string& text, const std::string& origin) {
     } catch (const JsonError& e) {
         throw ConfigError(std::string("config (") + origin + "): " + e.what());
     }
-    if (!root.is_object()) throw ConfigError("config (" + origin + "): top level must be an object");
+    if (!root.is_object())
+        throw ConfigError("config (" + origin + "): top level must be an object");
     Config c(std::move(root));
     c.origin_ = origin;
     return c;
@@ -67,7 +69,9 @@ void Config::missing(const std::string& path) const {
     throw ConfigError("config (" + origin_ + "): required key '" + path + "' is missing");
 }
 
-bool Config::has(const std::string& path) const { return find_path(path) != nullptr; }
+bool Config::has(const std::string& path) const {
+    return find_path(path) != nullptr;
+}
 
 Config Config::section(const std::string& path) const {
     const Json* node = find_path(path);
@@ -88,7 +92,8 @@ std::vector<std::string> Config::keys(const std::string& path) const {
     }
     std::vector<std::string> out;
     out.reserve(node->as_object().size());
-    for (const auto& kv : node->as_object()) out.push_back(kv.first);
+    for (const auto& kv : node->as_object())
+        out.push_back(kv.first);
     return out;
 }
 
@@ -251,7 +256,8 @@ Config Config::from_args(int argc, char** argv, std::vector<std::string>& rest,
     }
     Config c = config_path.empty() ? Config() : Config::from_file(config_path);
     if (config_path.empty()) c.origin_ = "<defaults>";
-    for (const auto& o : overrides) c.apply_override(o);
+    for (const auto& o : overrides)
+        c.apply_override(o);
     return c;
 }
 

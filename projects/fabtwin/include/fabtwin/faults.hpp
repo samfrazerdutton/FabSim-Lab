@@ -60,16 +60,16 @@ FaultKind fault_kind_from_string(const std::string& s);
 
 // How a fault's severity develops from its activation time.
 enum class FaultProfile {
-    Step,      // 0 -> 1 instantly at start_s
-    Ramp,      // linear 0 -> 1 over ramp_s, then held
-    Recurring, // square wave: active for duty_s out of every period_s
+    Step,       // 0 -> 1 instantly at start_s
+    Ramp,       // linear 0 -> 1 over ramp_s, then held
+    Recurring,  // square wave: active for duty_s out of every period_s
 };
 
 const char* to_string(FaultProfile p);
 FaultProfile fault_profile_from_string(const std::string& s);
 
 struct FaultSpec {
-    std::string label;        // ground-truth name, e.g. "etch01_heater_decay"
+    std::string label;  // ground-truth name, e.g. "etch01_heater_decay"
     FaultKind kind = FaultKind::HeaterDegradation;
     FaultProfile profile = FaultProfile::Ramp;
     std::string equipment_id;  // which module it applies to

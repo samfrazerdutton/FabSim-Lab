@@ -53,7 +53,8 @@ public:
     void reseed(std::uint64_t seed) {
         seed_ = seed;
         std::uint64_t sm = seed;
-        for (auto& w : s_) w = splitmix64(sm);
+        for (auto& w : s_)
+            w = splitmix64(sm);
         has_spare_normal_ = false;
         spare_normal_ = 0.0;
     }

@@ -10,7 +10,9 @@
 namespace fabsim {
 namespace {
 
-[[noreturn]] void invalid(const std::string& msg) { throw std::invalid_argument("fabsim/events: " + msg); }
+[[noreturn]] void invalid(const std::string& msg) {
+    throw std::invalid_argument("fabsim/events: " + msg);
+}
 
 void require_identifier(const std::string& value, const char* field) {
     if (!is_valid_identifier(value)) {
@@ -23,8 +25,8 @@ void require_identifier(const std::string& value, const char* field) {
 // in a unit string fails at the emitting module rather than silently producing
 // an event that the schema conformance test rejects much later.
 bool is_valid_unit(const std::string& u) {
-    static const char* kUnits[] = {"Pa", "mTorr", "K", "degC", "sccm", "W",  "V",
-                                   "A",  "mm",    "deg", "m_s2", "rpm",  "s", "ratio", "count"};
+    static const char* kUnits[] = {"Pa", "mTorr", "K",    "degC", "sccm", "W",     "V",    "A",
+                                   "mm", "deg",   "m_s2", "rpm",  "s",    "ratio", "count"};
     for (const char* k : kUnits) {
         if (u == k) return true;
     }
@@ -41,7 +43,8 @@ int schema_major_of(const std::string& version) {
     int major = 0;
     for (std::size_t i = 0; i < dot; ++i) {
         char c = version[i];
-        if (c < '0' || c > '9') invalid("schema_version '" + version + "' has a non-numeric major part");
+        if (c < '0' || c > '9')
+            invalid("schema_version '" + version + "' has a non-numeric major part");
         major = major * 10 + (c - '0');
     }
     return major;
@@ -73,9 +76,7 @@ EventType event_type_from_string(const std::string& s) {
 
 bool is_valid_identifier(const std::string& s) {
     if (s.empty() || s.size() > 32) return false;
-    auto is_alnum_upper = [](char c) {
-        return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-    };
+    auto is_alnum_upper = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
     if (!is_alnum_upper(s[0])) return false;
     for (std::size_t i = 1; i < s.size(); ++i) {
         char c = s[i];
@@ -159,16 +160,16 @@ std::string utc_timestamp_now() {
     const auto secs = time_point_cast<seconds>(now);
     const auto usec = duration_cast<microseconds>(now - secs).count();
     const std::time_t tt = system_clock::to_time_t(secs);
-    std::tm tm {};
+    std::tm tm{};
 #if defined(_WIN32)
     gmtime_s(&tm, &tt);
 #else
     gmtime_r(&tt, &tm);
 #endif
     char buf[64];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d.%06lldZ",
-                  tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min,
-                  tm.tm_sec, static_cast<long long>(usec));
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d.%06lldZ", tm.tm_year + 1900,
+                  tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec,
+                  static_cast<long long>(usec));
     return buf;
 }
 
@@ -181,13 +182,14 @@ std::string derive_event_id(std::uint64_t run_seed, const std::string& producer,
     const std::uint64_t hi = splitmix64(state);
     const std::uint64_t lo = splitmix64(state);
     char buf[33];
-    std::snprintf(buf, sizeof buf, "%016llx%016llx",
-                  static_cast<unsigned long long>(hi), static_cast<unsigned long long>(lo));
+    std::snprintf(buf, sizeof buf, "%016llx%016llx", static_cast<unsigned long long>(hi),
+                  static_cast<unsigned long long>(lo));
     return buf;
 }
 
 Json Envelope::to_json() const {
-    if (event_id.size() != 32) invalid("event_id must be 32 hex characters, got " + std::to_string(event_id.size()));
+    if (event_id.size() != 32)
+        invalid("event_id must be 32 hex characters, got " + std::to_string(event_id.size()));
     require_identifier(facility_id, "facility_id");
     if (!equipment_id.empty()) require_identifier(equipment_id, "equipment_id");
     if (sim_time_s < 0.0) invalid("sim_time_s must be non-negative");
@@ -212,8 +214,8 @@ Envelope Envelope::from_json(const Json& j) {
     e.schema_version = j.at("schema_version").as_string();
     // Reject an incompatible major version instead of trying to interpret it.
     if (schema_major_of(e.schema_version) != kSchemaMajor) {
-        invalid("unsupported schema_version '" + e.schema_version + "'; this build implements major " +
-                std::to_string(kSchemaMajor));
+        invalid("unsupported schema_version '" + e.schema_version +
+                "'; this build implements major " + std::to_string(kSchemaMajor));
     }
     e.event_type = event_type_from_string(j.at("event_type").as_string());
     e.event_id = j.at("event_id").as_string();
@@ -238,7 +240,9 @@ Json TelemetryPayload::to_json() const {
     Json s = Json::object();
     for (const auto& r : sensors) {
         if (r.name.empty()) invalid("sensor name must not be empty");
-        if (!is_valid_unit(r.unit)) invalid("sensor '" + r.name + "' has unit '" + r.unit + "' which is not in the schema's unit enum");
+        if (!is_valid_unit(r.unit))
+            invalid("sensor '" + r.name + "' has unit '" + r.unit +
+                    "' which is not in the schema's unit enum");
         Json entry = Json::object();
         entry["value"] = r.value;
         entry["unit"] = r.unit;
@@ -251,8 +255,10 @@ Json TelemetryPayload::to_json() const {
 
 Json StateChangePayload::to_json() const {
     if (trigger.empty()) invalid("state change needs a trigger");
-    if (!accepted && reject_reason.empty()) invalid("a rejected state change must carry a reject_reason");
-    if (accepted && !reject_reason.empty()) invalid("an accepted state change must not carry a reject_reason");
+    if (!accepted && reject_reason.empty())
+        invalid("a rejected state change must carry a reject_reason");
+    if (accepted && !reject_reason.empty())
+        invalid("an accepted state change must not carry a reject_reason");
     if (!accepted && from_state != to_state) {
         invalid("a rejected state change must leave to_state equal to from_state");
     }
@@ -264,7 +270,8 @@ Json StateChangePayload::to_json() const {
     if (!reject_reason.empty()) j["reject_reason"] = reject_reason;
     if (!interlocks_violated.empty()) {
         Json arr = Json::array();
-        for (const auto& name : interlocks_violated) arr.push_back(name);
+        for (const auto& name : interlocks_violated)
+            arr.push_back(name);
         j["interlocks_violated"] = arr;
     }
     return j;
@@ -273,7 +280,8 @@ Json StateChangePayload::to_json() const {
 Json WaferEventPayload::to_json() const {
     require_identifier(wafer_id, "wafer_id");
     require_identifier(lot_id, "lot_id");
-    if (slot < 1 || slot > 25) invalid("slot must be 1..25 for a 300 mm FOUP, got " + std::to_string(slot));
+    if (slot < 1 || slot > 25)
+        invalid("slot must be 1..25 for a 300 mm FOUP, got " + std::to_string(slot));
     if (stage == WaferStage::Aborted && abort_reason.empty()) {
         invalid("an aborted wafer event must carry an abort_reason");
     }

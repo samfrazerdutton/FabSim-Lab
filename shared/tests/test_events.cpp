@@ -28,11 +28,10 @@ Envelope make_envelope() {
 }  // namespace
 
 FABSIM_TEST(event_type_strings_round_trip) {
-    const EventType all[] = {
-        EventType::EquipmentTelemetry, EventType::EquipmentStateChange,
-        EventType::WaferProcessEvent,  EventType::InspectionResult,
-        EventType::DefectStatistics,   EventType::MaintenanceAlert,
-        EventType::EncryptedAnalyticsRequest};
+    const EventType all[] = {EventType::EquipmentTelemetry,       EventType::EquipmentStateChange,
+                             EventType::WaferProcessEvent,        EventType::InspectionResult,
+                             EventType::DefectStatistics,         EventType::MaintenanceAlert,
+                             EventType::EncryptedAnalyticsRequest};
     std::set<std::string> names;
     for (EventType t : all) {
         const std::string s = to_string(t);
@@ -46,9 +45,9 @@ FABSIM_TEST(event_type_strings_round_trip) {
 
 FABSIM_TEST(equipment_state_strings_round_trip) {
     const EquipmentState all[] = {
-        EquipmentState::Offline,   EquipmentState::Initializing, EquipmentState::Idle,
-        EquipmentState::Ready,     EquipmentState::Processing,   EquipmentState::Paused,
-        EquipmentState::Fault,     EquipmentState::Recovery,     EquipmentState::EmergencyStop};
+        EquipmentState::Offline, EquipmentState::Initializing, EquipmentState::Idle,
+        EquipmentState::Ready,   EquipmentState::Processing,   EquipmentState::Paused,
+        EquipmentState::Fault,   EquipmentState::Recovery,     EquipmentState::EmergencyStop};
     for (EquipmentState s : all) {
         CHECK(equipment_state_from_string(to_string(s)) == s);
     }
@@ -65,11 +64,11 @@ FABSIM_TEST(identifier_validation_matches_the_schema_pattern) {
 
     CHECK(!is_valid_identifier(""));
     CHECK(!is_valid_identifier(std::string(33, 'A')));
-    CHECK(!is_valid_identifier("etch-01"));   // lowercase
-    CHECK(!is_valid_identifier("-ETCH"));     // leading dash
-    CHECK(!is_valid_identifier("_ETCH"));     // leading underscore
-    CHECK(!is_valid_identifier("ETCH 01"));   // space
-    CHECK(!is_valid_identifier("ETCH.01"));   // dot
+    CHECK(!is_valid_identifier("etch-01"));  // lowercase
+    CHECK(!is_valid_identifier("-ETCH"));    // leading dash
+    CHECK(!is_valid_identifier("_ETCH"));    // leading underscore
+    CHECK(!is_valid_identifier("ETCH 01"));  // space
+    CHECK(!is_valid_identifier("ETCH.01"));  // dot
 }
 
 FABSIM_TEST(schema_major_parsing) {
@@ -96,7 +95,8 @@ FABSIM_TEST(event_ids_are_deterministic_and_distinct) {
 
     // No collisions across a realistic run length.
     std::set<std::string> seen;
-    for (int i = 0; i < 20000; ++i) seen.insert(derive_event_id(99, "fabtwin", i));
+    for (int i = 0; i < 20000; ++i)
+        seen.insert(derive_event_id(99, "fabtwin", i));
     CHECK_EQ(seen.size(), std::size_t(20000));
 }
 
@@ -342,22 +342,24 @@ FABSIM_TEST(wafer_event_payload_shape_and_invariants) {
 
 FABSIM_TEST(all_wafer_stage_names_are_distinct) {
     const WaferStage all[] = {
-        WaferStage::Queued,        WaferStage::LoadlockEnter,    WaferStage::RobotTransferIn,
-        WaferStage::ChamberPumpdown, WaferStage::RecipeStabilize, WaferStage::Processing,
-        WaferStage::RecipeComplete, WaferStage::ChamberVent,     WaferStage::RobotTransferOut,
-        WaferStage::LoadlockExit,  WaferStage::InspectionQueued, WaferStage::Complete,
+        WaferStage::Queued,          WaferStage::LoadlockEnter,    WaferStage::RobotTransferIn,
+        WaferStage::ChamberPumpdown, WaferStage::RecipeStabilize,  WaferStage::Processing,
+        WaferStage::RecipeComplete,  WaferStage::ChamberVent,      WaferStage::RobotTransferOut,
+        WaferStage::LoadlockExit,    WaferStage::InspectionQueued, WaferStage::Complete,
         WaferStage::Aborted};
     std::set<std::string> names;
-    for (WaferStage s : all) names.insert(to_string(s));
+    for (WaferStage s : all)
+        names.insert(to_string(s));
     CHECK_EQ(names.size(), std::size_t(13));
 }
 
 FABSIM_TEST(all_module_type_names_are_distinct) {
-    const ModuleType all[] = {ModuleType::PlasmaEtch,   ModuleType::Deposition,
-                              ModuleType::WaferRobot,   ModuleType::VacuumSystem,
-                              ModuleType::GasDelivery,  ModuleType::ThermalControl};
+    const ModuleType all[] = {ModuleType::PlasmaEtch,  ModuleType::Deposition,
+                              ModuleType::WaferRobot,  ModuleType::VacuumSystem,
+                              ModuleType::GasDelivery, ModuleType::ThermalControl};
     std::set<std::string> names;
-    for (ModuleType t : all) names.insert(to_string(t));
+    for (ModuleType t : all)
+        names.insert(to_string(t));
     CHECK_EQ(names.size(), std::size_t(6));
 }
 

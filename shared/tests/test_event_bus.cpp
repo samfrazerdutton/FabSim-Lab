@@ -15,7 +15,9 @@ namespace {
 
 // Tests write into the build tree's working directory. Each test uses a
 // distinct name so a parallel ctest run cannot collide.
-std::string temp_path(const char* stem) { return std::string("fabsim_test_") + stem + ".ndjson"; }
+std::string temp_path(const char* stem) {
+    return std::string("fabsim_test_") + stem + ".ndjson";
+}
 
 Json telemetry_payload(double pressure) {
     TelemetryPayload p;
@@ -136,7 +138,8 @@ FABSIM_TEST(a_throwing_subscriber_does_not_stop_the_simulation) {
 FABSIM_TEST(null_sinks_and_callbacks_are_rejected) {
     EventBus bus;
     CHECK_THROWS_AS(bus.add_sink(nullptr), std::invalid_argument);
-    CHECK_THROWS_AS(bus.subscribe(EventType::EquipmentTelemetry, SubscriberFn{}), std::invalid_argument);
+    CHECK_THROWS_AS(bus.subscribe(EventType::EquipmentTelemetry, SubscriberFn{}),
+                    std::invalid_argument);
     CHECK_THROWS_AS(bus.subscribe_all(SubscriberFn{}), std::invalid_argument);
 }
 
@@ -179,7 +182,8 @@ FABSIM_TEST(ndjson_log_round_trips) {
     for (std::size_t i = 0; i < back.size(); ++i) {
         CHECK_EQ(back[i].sequence, static_cast<std::int64_t>(i));
         CHECK_NEAR(back[i].sim_time_s, static_cast<double>(i) * 0.25, 0.0);
-        const double p = back[i].payload.at("sensors").at("chamber_pressure").at("value").as_double();
+        const double p =
+            back[i].payload.at("sensors").at("chamber_pressure").at("value").as_double();
         CHECK_NEAR(p, 0.5 + 0.01 * static_cast<double>(i), 1e-15);
     }
     std::remove(path.c_str());
@@ -201,7 +205,8 @@ FABSIM_TEST(ndjson_log_is_one_object_per_line) {
     std::string content;
     char buf[4096];
     std::size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) content.append(buf, n);
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+        content.append(buf, n);
     std::fclose(f);
     int newlines = 0;
     for (char c : content) {
@@ -222,8 +227,8 @@ FABSIM_TEST(ndjson_reader_reports_the_failing_line_number) {
         std::fputs("\"event_id\":\"00000000000000000000000000000000\",", f);
         std::fputs("\"timestamp_utc\":\"2026-12-08T00:00:00.000000Z\",\"sim_time_s\":0,", f);
         std::fputs("\"facility_id\":\"FAB-A\",\"sequence\":0,\"payload\":{}}\n", f);
-        std::fputs("\n", f);                 // blank lines are skipped
-        std::fputs("{not json}\n", f);       // line 3
+        std::fputs("\n", f);            // blank lines are skipped
+        std::fputs("{not json}\n", f);  // line 3
         std::fclose(f);
     }
     NdjsonFileReader reader(path);
@@ -257,7 +262,7 @@ FABSIM_TEST(concurrent_publishers_do_not_interleave_records) {
 
         std::vector<std::thread> pool;
         for (int t = 0; t < threads; ++t) {
-            pool.emplace_back([&bus, t, per_thread] {
+            pool.emplace_back([&bus, t] {
                 Publisher pub(bus, "worker" + std::to_string(t), "FAB-A",
                               static_cast<std::uint64_t>(t));
                 for (int i = 0; i < per_thread; ++i) {
@@ -266,7 +271,8 @@ FABSIM_TEST(concurrent_publishers_do_not_interleave_records) {
                 }
             });
         }
-        for (auto& th : pool) th.join();
+        for (auto& th : pool)
+            th.join();
         bus.flush();
 
         CHECK_EQ(bus.published(), std::int64_t(threads * per_thread));

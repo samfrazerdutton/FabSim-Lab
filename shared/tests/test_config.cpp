@@ -20,7 +20,9 @@ const char* kSample = R"CFG({
   }
 })CFG";
 
-Config sample() { return Config::from_string(kSample, "<sample>"); }
+Config sample() {
+    return Config::from_string(kSample, "<sample>");
+}
 
 }  // namespace
 
@@ -120,9 +122,9 @@ FABSIM_TEST(sections_and_keys_preserve_file_order) {
     // The section's origin carries the path, so its errors stay diagnosable.
     CHECK(etch.origin().find("chambers.ETCH-01") != std::string::npos);
 
-    CHECK_THROWS_AS(c.section("run.seed"), ConfigError);   // not an object
-    CHECK_THROWS_AS(c.section("nope"), ConfigError);       // absent
-    CHECK_EQ(c.keys().size(), std::size_t(3));             // run, facility, chambers
+    CHECK_THROWS_AS(c.section("run.seed"), ConfigError);  // not an object
+    CHECK_THROWS_AS(c.section("nope"), ConfigError);      // absent
+    CHECK_EQ(c.keys().size(), std::size_t(3));            // run, facility, chambers
 }
 
 FABSIM_TEST(overrides_are_typed_by_json_parse) {
@@ -152,9 +154,9 @@ FABSIM_TEST(overrides_are_typed_by_json_parse) {
 
 FABSIM_TEST(malformed_overrides_are_rejected) {
     Config c = sample();
-    CHECK_THROWS_AS(c.apply_override("run.seed"), ConfigError);   // no '='
-    CHECK_THROWS_AS(c.apply_override("=5"), ConfigError);         // empty path
-    CHECK_THROWS_AS(c.apply_override("run..seed=5"), ConfigError); // empty segment
+    CHECK_THROWS_AS(c.apply_override("run.seed"), ConfigError);     // no '='
+    CHECK_THROWS_AS(c.apply_override("=5"), ConfigError);           // empty path
+    CHECK_THROWS_AS(c.apply_override("run..seed=5"), ConfigError);  // empty segment
     // Overwriting a scalar's interior is a config error, not a silent replace.
     CHECK_THROWS_AS(c.apply_override("run.seed.deeper=5"), ConfigError);
 }

@@ -8,7 +8,8 @@
 //
 // Output format is one line per record, either human-readable
 //
-//     2026-12-08T17:33:00.123456Z  INFO  fabtwin.chamber  pumped down  chamber=ETCH-01 pressure_pa=0.67
+//     2026-12-08T17:33:00.123456Z  INFO  fabtwin.chamber  pumped down  chamber=ETCH-01
+//     pressure_pa=0.67
 //
 // or JSON (set FABSIM_LOG_FORMAT=json), which is what CI collects. Fields are
 // typed key/value pairs so a JSON log is machine-parseable without regexes.
@@ -96,7 +97,7 @@ inline LogField field(std::string key, bool value) {
 }
 
 void log_record(LogLevel level, const char* component, const std::string& message,
-                std::vector<LogField> fields);
+                const std::vector<LogField>& fields);
 
 // Count of records emitted at Warn and Error. A test or a run summary can
 // assert this is zero rather than scraping the log text.
@@ -106,16 +107,26 @@ void reset_log_counts();
 }  // namespace fabsim
 
 // Variadic macros so the field pack is only built when the level is enabled.
-#define FABSIM_LOG(level, component, message, ...)                                  \
-    do {                                                                            \
-        if ((level) >= ::fabsim::log_level())                                       \
-            ::fabsim::log_record((level), (component), (message), {__VA_ARGS__});   \
+#define FABSIM_LOG(level, component, message, ...)                                \
+    do {                                                                          \
+        if ((level) >= ::fabsim::log_level())                                     \
+            ::fabsim::log_record((level), (component), (message), {__VA_ARGS__}); \
     } while (0)
 
-#define LOG_TRACE(component, message, ...) FABSIM_LOG(::fabsim::LogLevel::Trace, component, message, ##__VA_ARGS__)
-#define LOG_DEBUG(component, message, ...) FABSIM_LOG(::fabsim::LogLevel::Debug, component, message, ##__VA_ARGS__)
-#define LOG_INFO(component, message, ...)  FABSIM_LOG(::fabsim::LogLevel::Info,  component, message, ##__VA_ARGS__)
-#define LOG_WARN(component, message, ...)  FABSIM_LOG(::fabsim::LogLevel::Warn,  component, message, ##__VA_ARGS__)
-#define LOG_ERROR(component, message, ...) FABSIM_LOG(::fabsim::LogLevel::Error, component, message, ##__VA_ARGS__)
+// __VA_OPT__ rather than the GNU ",##__VA_ARGS__" extension: the latter is a
+// compiler extension that clang rejects under -Werror
+// (-Wgnu-zero-variadic-macro-arguments), and these macros are called both with
+// and without trailing fields. __VA_OPT__ is standard C++20 and does the job
+// portably.
+#define LOG_TRACE(component, message, ...) \
+    FABSIM_LOG(::fabsim::LogLevel::Trace, component, message __VA_OPT__(, ) __VA_ARGS__)
+#define LOG_DEBUG(component, message, ...) \
+    FABSIM_LOG(::fabsim::LogLevel::Debug, component, message __VA_OPT__(, ) __VA_ARGS__)
+#define LOG_INFO(component, message, ...) \
+    FABSIM_LOG(::fabsim::LogLevel::Info, component, message __VA_OPT__(, ) __VA_ARGS__)
+#define LOG_WARN(component, message, ...) \
+    FABSIM_LOG(::fabsim::LogLevel::Warn, component, message __VA_OPT__(, ) __VA_ARGS__)
+#define LOG_ERROR(component, message, ...) \
+    FABSIM_LOG(::fabsim::LogLevel::Error, component, message __VA_OPT__(, ) __VA_ARGS__)
 
 #endif  // FABSIM_LOGGING_HPP

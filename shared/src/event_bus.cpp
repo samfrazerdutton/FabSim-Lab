@@ -31,7 +31,9 @@ void NdjsonFileSink::write(const Envelope& e) {
     ++written_;
 }
 
-void NdjsonFileSink::flush() { out_.flush(); }
+void NdjsonFileSink::flush() {
+    out_.flush();
+}
 
 void InMemorySink::write(const Envelope& e) {
     if (capacity_ != 0 && events_.size() >= capacity_) {
@@ -101,7 +103,8 @@ void EventBus::publish(const Envelope& e) {
 
 void EventBus::flush() {
     std::lock_guard<std::mutex> lock(mu_);
-    for (auto& sink : sinks_) sink->flush();
+    for (auto& sink : sinks_)
+        sink->flush();
 }
 
 std::int64_t EventBus::published() const {
@@ -116,13 +119,15 @@ std::int64_t EventBus::subscriber_errors() const {
 
 Publisher::Publisher(EventBus& bus, std::string producer, std::string facility_id,
                      std::uint64_t run_seed)
-    : bus_(bus),
-      producer_(std::move(producer)),
-      facility_id_(std::move(facility_id)),
-      run_seed_(run_seed) {
-    if (producer_.empty()) throw std::invalid_argument("Publisher: producer name must not be empty");
+      : bus_(bus),
+        producer_(std::move(producer)),
+        facility_id_(std::move(facility_id)),
+        run_seed_(run_seed) {
+    if (producer_.empty())
+        throw std::invalid_argument("Publisher: producer name must not be empty");
     if (!is_valid_identifier(facility_id_)) {
-        throw std::invalid_argument("Publisher: facility_id '" + facility_id_ + "' is not a valid identifier");
+        throw std::invalid_argument("Publisher: facility_id '" + facility_id_ +
+                                    "' is not a valid identifier");
     }
 }
 
@@ -155,8 +160,8 @@ bool NdjsonFileReader::next(Envelope& out) {
         try {
             out = Envelope::from_json(Json::parse(line));
         } catch (const std::exception& err) {
-            throw std::runtime_error("NdjsonFileReader: " + path_ + ":" +
-                                     std::to_string(line_no_) + ": " + err.what());
+            throw std::runtime_error("NdjsonFileReader: " + path_ + ":" + std::to_string(line_no_) +
+                                     ": " + err.what());
         }
         return true;
     }
@@ -167,7 +172,8 @@ std::vector<Envelope> read_ndjson_log(const std::string& path) {
     NdjsonFileReader reader(path);
     std::vector<Envelope> out;
     Envelope e;
-    while (reader.next(e)) out.push_back(e);
+    while (reader.next(e))
+        out.push_back(e);
     return out;
 }
 

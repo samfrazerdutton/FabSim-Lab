@@ -48,9 +48,13 @@ const char* kConfigText = R"CFG({
   "faults": []
 })CFG";
 
-fabsim::Config sample_config() { return fabsim::Config::from_string(kConfigText, "<test>"); }
+fabsim::Config sample_config() {
+    return fabsim::Config::from_string(kConfigText, "<test>");
+}
 
-ToolConfig sample_tool_config() { return ToolConfig::from_config(sample_config()); }
+ToolConfig sample_tool_config() {
+    return ToolConfig::from_config(sample_config());
+}
 
 }  // namespace
 
@@ -215,9 +219,10 @@ FABSIM_TEST(every_wafer_visits_the_lifecycle_stages_in_order) {
     REQUIRE(stages.size() == 4);
 
     const std::vector<std::string> expected = {
-        "loadlock_enter",    "chamber_pumpdown", "robot_transfer_in", "recipe_stabilize",
-        "processing",        "recipe_complete",  "robot_transfer_out", "chamber_vent",
-        "loadlock_exit",     "inspection_queued", "complete"};
+        "loadlock_enter",     "chamber_pumpdown", "robot_transfer_in",
+        "recipe_stabilize",   "processing",       "recipe_complete",
+        "robot_transfer_out", "chamber_vent",     "loadlock_exit",
+        "inspection_queued",  "complete"};
     for (const auto& kv : stages) {
         std::string actual;
         for (const auto& st : kv.second) {
@@ -372,7 +377,8 @@ FABSIM_TEST(the_inspection_hook_sees_every_finished_wafer) {
     CHECK_EQ(inspected.size(), std::size_t(4));
     std::set<std::string> unique(inspected.begin(), inspected.end());
     CHECK_EQ(unique.size(), std::size_t(4));
-    for (double d : depths) CHECK_GT(d, 0.0);
+    for (double d : depths)
+        CHECK_GT(d, 0.0);
 }
 
 FABSIM_TEST(a_run_with_no_hook_still_completes) {

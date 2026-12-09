@@ -117,11 +117,11 @@ struct LoadlockConfig {
 // A load lock cycles: at atmosphere, accept a wafer, pump down, hand it to the
 // vacuum robot, then take a finished wafer back, vent, and release it.
 enum class LoadlockState {
-    AtAtmosphere,     // ready to accept a wafer from the carrier
-    PumpingDown,      // wafer inside, pumping
-    AtVacuum,         // ready for the vacuum robot
-    Venting,          // wafer inside, venting
-    Cycling,          // a door or slit valve is moving
+    AtAtmosphere,  // ready to accept a wafer from the carrier
+    PumpingDown,   // wafer inside, pumping
+    AtVacuum,      // ready for the vacuum robot
+    Venting,       // wafer inside, venting
+    Cycling,       // a door or slit valve is moving
 };
 const char* to_string(LoadlockState s);
 

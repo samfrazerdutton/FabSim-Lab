@@ -58,8 +58,7 @@ double fault_severity(const FaultSpec& spec, double sim_time_s) {
     if (sim_time_s < spec.start_s) return 0.0;
     const double since = sim_time_s - spec.start_s;
     switch (spec.profile) {
-        case FaultProfile::Step:
-            return 1.0;
+        case FaultProfile::Step: return 1.0;
         case FaultProfile::Ramp: {
             if (spec.ramp_s <= 0.0) return 1.0;
             const double f = since / spec.ramp_s;
@@ -96,7 +95,8 @@ void FaultInjector::add(FaultSpec spec) {
     if (spec.equipment_id.empty()) bad_arg("fault '" + spec.label + "' needs an equipment_id");
     if (spec.start_s < 0.0) bad_arg("fault '" + spec.label + "' has a negative start_s");
     if (spec.kind == FaultKind::SensorDegradation && spec.target.empty()) {
-        bad_arg("fault '" + spec.label + "' is a sensor_degradation and needs a target sensor name");
+        bad_arg("fault '" + spec.label +
+                "' is a sensor_degradation and needs a target sensor name");
     }
     if (spec.profile == FaultProfile::Recurring && !(spec.period_s > 0.0 && spec.duty_s > 0.0)) {
         bad_arg("recurring fault '" + spec.label + "' needs a positive period_s and duty_s");
@@ -106,7 +106,8 @@ void FaultInjector::add(FaultSpec spec) {
     }
     for (const auto& existing : specs_) {
         if (existing.label == spec.label) {
-            bad_arg("duplicate fault label '" + spec.label + "'; labels must be unique so an "
+            bad_arg("duplicate fault label '" + spec.label +
+                    "'; labels must be unique so an "
                     "evaluation can attribute a detection to one fault");
         }
     }
@@ -142,8 +143,8 @@ FaultInjector FaultInjector::from_config(const fabsim::Config& cfg, const std::s
             spec.magnitude = e.number_or("magnitude", 0.15);
             out.add(std::move(spec));
         } catch (const std::exception& err) {
-            throw fabsim::ConfigError("config (" + cfg.origin() + "): '" + where + "': " +
-                                      err.what());
+            throw fabsim::ConfigError("config (" + cfg.origin() + "): '" + where +
+                                      "': " + err.what());
         }
     }
     return out;
@@ -179,7 +180,8 @@ std::vector<std::string> FaultInjector::active_labels(double sim_time_s) const {
 
 fabsim::Json FaultInjector::manifest() const {
     fabsim::Json arr = fabsim::Json::array();
-    for (const auto& s : specs_) arr.push_back(s.to_json());
+    for (const auto& s : specs_)
+        arr.push_back(s.to_json());
     return arr;
 }
 

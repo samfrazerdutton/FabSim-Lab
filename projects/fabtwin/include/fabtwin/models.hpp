@@ -46,10 +46,18 @@ namespace fabtwin {
 inline constexpr double kPaM3PerSecPerSccm = 101325.0 * 1e-6 / 60.0;  // 1.68875e-3
 
 inline constexpr double kPaPerTorr = 133.322368;
-inline double pa_to_mtorr(double pa) { return pa / kPaPerTorr * 1000.0; }
-inline double mtorr_to_pa(double mtorr) { return mtorr * 0.001 * kPaPerTorr; }
-inline double k_to_degc(double k) { return k - 273.15; }
-inline double degc_to_k(double c) { return c + 273.15; }
+inline double pa_to_mtorr(double pa) {
+    return pa / kPaPerTorr * 1000.0;
+}
+inline double mtorr_to_pa(double mtorr) {
+    return mtorr * 0.001 * kPaPerTorr;
+}
+inline double k_to_degc(double k) {
+    return k - 273.15;
+}
+inline double degc_to_k(double c) {
+    return c + 273.15;
+}
 
 inline constexpr double kStefanBoltzmann = 5.670374419e-8;  // W m^-2 K^-4
 inline constexpr double kGasConstant = 8.31446261815324;    // J mol^-1 K^-1
@@ -86,14 +94,14 @@ inline constexpr double kAtmospherePa = 101325.0;
 // ---------------------------------------------------------------------------
 
 struct VacuumConfig {
-    double chamber_volume_m3 = 0.05;        // ~50 litre process chamber
-    double turbo_speed_m3_s = 1.2;          // 1200 l/s turbomolecular pump
-    double rough_speed_m3_s = 0.012;        // 12 l/s dry roughing pump
-    double crossover_pa = 10.0;             // above this, rough; below, turbo
-    double base_pressure_pa = 1.0e-4;       // ultimate pressure of the turbo
+    double chamber_volume_m3 = 0.05;          // ~50 litre process chamber
+    double turbo_speed_m3_s = 1.2;            // 1200 l/s turbomolecular pump
+    double rough_speed_m3_s = 0.012;          // 12 l/s dry roughing pump
+    double crossover_pa = 10.0;               // above this, rough; below, turbo
+    double base_pressure_pa = 1.0e-4;         // ultimate pressure of the turbo
     double valve_max_conductance_m3_s = 2.0;  // throttle valve, fully open
-    double valve_min_fraction = 0.002;      // a closed valve still leaks a little
-    double leak_rate_pa_m3_s = 2.0e-6;      // baseline real leak plus outgassing
+    double valve_min_fraction = 0.002;        // a closed valve still leaks a little
+    double leak_rate_pa_m3_s = 2.0e-6;        // baseline real leak plus outgassing
 };
 
 class VacuumModel {
@@ -172,13 +180,13 @@ private:
 struct ThermalConfig {
     double chuck_heat_capacity_j_k = 4500.0;
     double wafer_heat_capacity_j_k = 89.0;
-    double coolant_coupling_w_k = 75.0;      // chuck to coolant, gives tau ~60 s
-    double coolant_temperature_k = 293.15;   // 20 degC
-    double wall_temperature_k = 333.15;      // 60 degC heated wall
-    double he_coupling_max_w_k = 70.7;       // 1000 W/m^2/K over 0.0707 m^2
-    double he_coupling_min_w_k = 0.8;        // radiative-only coupling, no helium
-    double he_half_pressure_pa = 400.0;      // backside pressure for half coupling
-    double wafer_area_m2 = 0.070686;         // pi * 0.15^2
+    double coolant_coupling_w_k = 75.0;     // chuck to coolant, gives tau ~60 s
+    double coolant_temperature_k = 293.15;  // 20 degC
+    double wall_temperature_k = 333.15;     // 60 degC heated wall
+    double he_coupling_max_w_k = 70.7;      // 1000 W/m^2/K over 0.0707 m^2
+    double he_coupling_min_w_k = 0.8;       // radiative-only coupling, no helium
+    double he_half_pressure_pa = 400.0;     // backside pressure for half coupling
+    double wafer_area_m2 = 0.070686;        // pi * 0.15^2
     double wafer_emissivity = 0.7;
     double plasma_coupling_fraction = 0.30;  // share of RF power reaching the wafer
     // The chuck temperature actuator has authority in BOTH directions, which
@@ -362,7 +370,7 @@ struct RateConfig {
     double reference_rate_nm_min = 500.0;
     double ref_rf_power_w = 1500.0;
     double ref_flow_sccm = 200.0;
-    double ref_pressure_pa = 2.67;      // ~20 mTorr
+    double ref_pressure_pa = 2.67;  // ~20 mTorr
     // The reference temperature is the steady-state WAFER temperature the
     // reference recipe produces, not the chuck setpoint. Those differ by
     // about 8 K: the wafer sits above the chuck because plasma deposits
@@ -371,10 +379,10 @@ struct RateConfig {
     // makes the Arrhenius term evaluate at 1.16 rather than 1.0 at nominal
     // conditions, which biases every simulated result about 14% high -- a
     // mistake this project made and that the chamber tests caught.
-    double ref_temperature_k = 346.15;  // 73 degC at the wafer surface
-    double rf_exponent = 0.80;          // alpha
-    double flow_exponent = 0.30;        // beta
-    double pressure_exponent = -0.20;   // gamma
+    double ref_temperature_k = 346.15;       // 73 degC at the wafer surface
+    double rf_exponent = 0.80;               // alpha
+    double flow_exponent = 0.30;             // beta
+    double pressure_exponent = -0.20;        // gamma
     double activation_energy_j_mol = 1.8e4;  // modest surface-reaction barrier
     // Imposed radial shape coefficients, at the reference pressure.
     double radial_quadratic = -0.012;
@@ -401,8 +409,8 @@ public:
     // Instantaneous rate at the wafer centre, nm/min. Returns 0 when the
     // plasma is off (delivered RF power at or below zero) rather than
     // extrapolating the power law to zero power, where it is meaningless.
-    double center_rate_nm_min(double wafer_temperature_k, double rf_delivered_w,
-                              double flow_sccm, double pressure_pa) const;
+    double center_rate_nm_min(double wafer_temperature_k, double rf_delivered_w, double flow_sccm,
+                              double pressure_pa) const;
 
     // Full radial profile at an operating point.
     RateProfile profile(double wafer_temperature_k, double rf_delivered_w, double flow_sccm,

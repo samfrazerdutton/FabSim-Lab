@@ -83,7 +83,7 @@ FABSIM_TEST(vacuum_steady_state_matches_the_throughput_equation) {
     // The whole point of the model: P_ss = (Q_in + Q_leak) / S_eff(P_ss).
     VacuumConfig c;
     VacuumModel v(c);
-    const double flow = 200.0;        // sccm
+    const double flow = 200.0;  // sccm
     const double valve = 0.45;
     const double p_ss = v.steady_state_pressure_pa(flow, valve);
 
@@ -94,7 +94,8 @@ FABSIM_TEST(vacuum_steady_state_matches_the_throughput_equation) {
 
     // Integrating from a different pressure must converge to the same value.
     v.set_pressure_pa(50.0);
-    for (int i = 0; i < 20000; ++i) v.step(0.05, flow, valve);
+    for (int i = 0; i < 20000; ++i)
+        v.step(0.05, flow, valve);
     CHECK_REL(v.pressure_pa(), p_ss, 1e-6);
 }
 
@@ -150,7 +151,8 @@ FABSIM_TEST(vacuum_pumpdown_is_monotone_and_reaches_its_hold_pressure) {
 FABSIM_TEST(vacuum_never_goes_below_its_ultimate_pressure) {
     VacuumModel v(VacuumConfig{});
     v.set_pressure_pa(1.0e-3);
-    for (int i = 0; i < 100000; ++i) v.step(0.05, 0.0, 1.0);
+    for (int i = 0; i < 100000; ++i)
+        v.step(0.05, 0.0, 1.0);
     CHECK_GE(v.pressure_pa(), v.config().base_pressure_pa);
 }
 
@@ -178,7 +180,7 @@ FABSIM_TEST(vacuum_exponential_step_is_stable_at_a_coarse_step) {
         const double p = v.pressure_pa();
         CHECK(std::isfinite(p));
         CHECK_GT(p, 0.0);
-        CHECK_LT(p, 11.0);                       // never grows away from the start
+        CHECK_LT(p, 11.0);                         // never grows away from the start
         CHECK_LE(p, previous + leak_step * 1.01);  // no divergent oscillation
         previous = p;
     }
@@ -237,8 +239,8 @@ FABSIM_TEST(thermal_helium_coupling_saturates) {
     // No helium: only the radiative floor.
     CHECK_NEAR(t.he_coupling_w_k(0.0), c.he_coupling_min_w_k, 1e-12);
     // At the half pressure, halfway between min and max.
-    const double half = c.he_coupling_min_w_k +
-                        0.5 * (c.he_coupling_max_w_k - c.he_coupling_min_w_k);
+    const double half =
+        c.he_coupling_min_w_k + 0.5 * (c.he_coupling_max_w_k - c.he_coupling_min_w_k);
     CHECK_REL(t.he_coupling_w_k(c.he_half_pressure_pa), half, 1e-12);
     // Monotone and bounded.
     CHECK_LT(t.he_coupling_w_k(100.0), t.he_coupling_w_k(1000.0));
@@ -253,7 +255,8 @@ FABSIM_TEST(thermal_chuck_reaches_the_predicted_steady_state) {
     ThermalConfig c;
     ThermalModel t(c);
     const double power = 1500.0;
-    for (int i = 0; i < 200000; ++i) t.step(0.05, power, 0.0, 0.0);
+    for (int i = 0; i < 200000; ++i)
+        t.step(0.05, power, 0.0, 0.0);
 
     // The wafer node also draws heat, but it reaches equilibrium with the
     // chuck, so at steady state the whole heater power leaves through the
@@ -296,7 +299,8 @@ FABSIM_TEST(thermal_wafer_heats_under_plasma_and_tracks_the_chuck) {
     ThermalModel t(c);
     // With helium on, the wafer is tightly coupled and sits just above the
     // chuck under plasma load.
-    for (int i = 0; i < 60000; ++i) t.step(0.05, 1500.0, 1500.0, 1333.0);
+    for (int i = 0; i < 60000; ++i)
+        t.step(0.05, 1500.0, 1500.0, 1333.0);
     const double chuck = t.chuck_temperature_k();
     const double wafer = t.wafer_temperature_k();
     CHECK_GT(wafer, chuck);
@@ -306,7 +310,8 @@ FABSIM_TEST(thermal_wafer_heats_under_plasma_and_tracks_the_chuck) {
     // plasma power. This is the physically important behaviour: losing
     // backside helium is a real and serious failure.
     ThermalModel t2(c);
-    for (int i = 0; i < 60000; ++i) t2.step(0.05, 1500.0, 1500.0, 0.0);
+    for (int i = 0; i < 60000; ++i)
+        t2.step(0.05, 1500.0, 1500.0, 0.0);
     CHECK_GT(t2.wafer_temperature_k() - t2.chuck_temperature_k(), wafer - chuck);
 }
 
@@ -386,7 +391,8 @@ FABSIM_TEST(thermal_is_stable_at_a_coarse_step) {
     // keep it stable rather than diverging.
     ThermalConfig c;
     ThermalModel t(c);
-    for (int i = 0; i < 500; ++i) t.step(2.0, 1500.0, 1500.0, 1333.0);
+    for (int i = 0; i < 500; ++i)
+        t.step(2.0, 1500.0, 1500.0, 1333.0);
     CHECK(std::isfinite(t.chuck_temperature_k()));
     CHECK(std::isfinite(t.wafer_temperature_k()));
     CHECK_GT(t.chuck_temperature_k(), 200.0);
@@ -421,7 +427,8 @@ FABSIM_TEST(mfc_follows_its_setpoint_with_a_first_order_lag) {
     }
     // One time constant: 63.2% of the step.
     CHECK_REL(m.indicated_flow_sccm(), 0.632 * 200.0, 0.02);
-    for (int i = 0; i < 10000; ++i) m.step(0.001);
+    for (int i = 0; i < 10000; ++i)
+        m.step(0.001);
     CHECK_REL(m.indicated_flow_sccm(), 200.0, 1e-6);
 }
 
@@ -453,11 +460,13 @@ FABSIM_TEST(mfc_calibration_drift_is_invisible_in_the_indication) {
     // pressure moves.
     MfcModel m(MfcConfig{});
     m.set_setpoint_sccm(200.0);
-    for (int i = 0; i < 1000; ++i) m.step(0.05);
+    for (int i = 0; i < 1000; ++i)
+        m.step(0.05);
     const double indicated_healthy = m.indicated_flow_sccm();
 
     m.set_calibration_factor(0.9);
-    for (int i = 0; i < 1000; ++i) m.step(0.05);
+    for (int i = 0; i < 1000; ++i)
+        m.step(0.05);
     CHECK_NEAR(m.indicated_flow_sccm(), indicated_healthy, 1e-9);
     CHECK_REL(m.delivered_flow_sccm(), 0.9 * indicated_healthy, 1e-9);
 }
@@ -467,7 +476,8 @@ FABSIM_TEST(mfc_zero_offset_shifts_only_the_indication) {
     c.zero_offset_sccm = 3.0;
     MfcModel m(c);
     m.set_setpoint_sccm(0.0);
-    for (int i = 0; i < 100; ++i) m.step(0.05);
+    for (int i = 0; i < 100; ++i)
+        m.step(0.05);
     CHECK_NEAR(m.indicated_flow_sccm(), 3.0, 1e-12);
     CHECK_NEAR(m.delivered_flow_sccm(), 0.0, 1e-12);
 }
@@ -484,7 +494,8 @@ FABSIM_TEST(rf_power_settles_and_the_match_tunes_in) {
     CHECK_REL(r.reflection_coefficient(), c.untuned_reflection, 1e-12);
     CHECK(!r.is_settled());
 
-    for (int i = 0; i < 2000; ++i) r.step(0.01);
+    for (int i = 0; i < 2000; ++i)
+        r.step(0.01);
     CHECK_REL(r.forward_power_w(), 1500.0, 1e-6);
     CHECK_REL(r.reflection_coefficient(), c.residual_reflection, 1e-3);
     CHECK(r.is_settled());
@@ -513,9 +524,11 @@ FABSIM_TEST(rf_match_degradation_reduces_delivered_power) {
 FABSIM_TEST(rf_power_off_is_clean) {
     RfModel r(RfConfig{});
     r.set_setpoint_w(1500.0);
-    for (int i = 0; i < 2000; ++i) r.step(0.01);
+    for (int i = 0; i < 2000; ++i)
+        r.step(0.01);
     r.set_setpoint_w(0.0);
-    for (int i = 0; i < 2000; ++i) r.step(0.01);
+    for (int i = 0; i < 2000; ++i)
+        r.step(0.01);
     CHECK_LT(r.forward_power_w(), 1.0);
     CHECK_NEAR(r.delivered_power_w(), 0.0, 1.0);
     CHECK(r.is_settled());
@@ -526,7 +539,8 @@ FABSIM_TEST(rf_setpoint_is_clamped) {
     c.max_power_w = 3000.0;
     RfModel r(c);
     r.set_setpoint_w(99999.0);
-    for (int i = 0; i < 5000; ++i) r.step(0.01);
+    for (int i = 0; i < 5000; ++i)
+        r.step(0.01);
     CHECK_REL(r.forward_power_w(), 3000.0, 1e-6);
 }
 
@@ -545,22 +559,27 @@ FABSIM_TEST(rate_at_the_reference_point_is_the_reference_rate) {
 FABSIM_TEST(rate_responds_in_the_documented_direction) {
     RateConfig c;
     RateModel m(c);
-    const double base = m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w,
-                                             c.ref_flow_sccm, c.ref_pressure_pa);
+    const double base = m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
+                                             c.ref_pressure_pa);
     // Positive RF exponent: more power, faster.
     CHECK_GT(m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w * 1.5, c.ref_flow_sccm,
-                                  c.ref_pressure_pa), base);
+                                  c.ref_pressure_pa),
+             base);
     // Positive flow exponent.
     CHECK_GT(m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm * 1.5,
-                                  c.ref_pressure_pa), base);
+                                  c.ref_pressure_pa),
+             base);
     // Negative pressure exponent: higher pressure, slower.
     CHECK_LT(m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                  c.ref_pressure_pa * 1.5), base);
+                                  c.ref_pressure_pa * 1.5),
+             base);
     // Arrhenius: hotter, faster.
     CHECK_GT(m.center_rate_nm_min(c.ref_temperature_k + 20.0, c.ref_rf_power_w, c.ref_flow_sccm,
-                                  c.ref_pressure_pa), base);
+                                  c.ref_pressure_pa),
+             base);
     CHECK_LT(m.center_rate_nm_min(c.ref_temperature_k - 20.0, c.ref_rf_power_w, c.ref_flow_sccm,
-                                  c.ref_pressure_pa), base);
+                                  c.ref_pressure_pa),
+             base);
 }
 
 FABSIM_TEST(rate_rf_exponent_is_the_configured_power_law) {
@@ -581,10 +600,12 @@ FABSIM_TEST(rate_is_zero_with_no_plasma_or_no_gas) {
                0.0, 0.0);
     CHECK_NEAR(m.center_rate_nm_min(c.ref_temperature_k, c.ref_rf_power_w, 0.0, c.ref_pressure_pa),
                0.0, 0.0);
-    CHECK_NEAR(m.center_rate_nm_min(c.ref_temperature_k, -100.0, c.ref_flow_sccm,
-                                    c.ref_pressure_pa), 0.0, 0.0);
-    CHECK_THROWS_AS(m.center_rate_nm_min(-1.0, c.ref_rf_power_w, c.ref_flow_sccm,
-                                         c.ref_pressure_pa), std::invalid_argument);
+    CHECK_NEAR(
+        m.center_rate_nm_min(c.ref_temperature_k, -100.0, c.ref_flow_sccm, c.ref_pressure_pa), 0.0,
+        0.0);
+    CHECK_THROWS_AS(
+        m.center_rate_nm_min(-1.0, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa),
+        std::invalid_argument);
 }
 
 FABSIM_TEST(radial_zones_are_equal_area_and_ordered) {
@@ -612,8 +633,8 @@ FABSIM_TEST(radial_zones_are_equal_area_and_ordered) {
 FABSIM_TEST(radial_profile_is_uniform_enough_at_the_reference_pressure) {
     RateConfig c;
     RateModel m(c);
-    const RateProfile p = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                    c.ref_pressure_pa);
+    const RateProfile p =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa);
     CHECK_EQ(p.zone_rate_nm_min.size(), c.radial_zones);
     CHECK_GT(p.mean_rate_nm_min, 0.0);
     // At the recipe pressure the imposed profile is near flat: a healthy tool
@@ -621,7 +642,8 @@ FABSIM_TEST(radial_profile_is_uniform_enough_at_the_reference_pressure) {
     CHECK_LT(p.nonuniformity_pct, 2.5);
     // Equal-area zones, so the zone mean is the area-weighted wafer mean.
     double sum = 0.0;
-    for (double r : p.zone_rate_nm_min) sum += r;
+    for (double r : p.zone_rate_nm_min)
+        sum += r;
     CHECK_REL(p.mean_rate_nm_min, sum / static_cast<double>(c.radial_zones), 1e-12);
 }
 
@@ -630,12 +652,15 @@ FABSIM_TEST(pressure_excursion_degrades_uniformity) {
     // excursion makes the radial profile worse, not just the mean rate lower.
     RateConfig c;
     RateModel m(c);
-    const double on_target = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                       c.ref_pressure_pa).nonuniformity_pct;
-    const double high = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                  c.ref_pressure_pa * 1.6).nonuniformity_pct;
-    const double low = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                 c.ref_pressure_pa * 0.5).nonuniformity_pct;
+    const double on_target =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa)
+            .nonuniformity_pct;
+    const double high =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa * 1.6)
+            .nonuniformity_pct;
+    const double low =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa * 0.5)
+            .nonuniformity_pct;
     CHECK_GT(high, on_target);
     CHECK_GT(low, on_target);
 }
@@ -657,13 +682,14 @@ FABSIM_TEST(integrator_accumulates_rate_times_time) {
     RateConfig c;
     RateModel m(c);
     RateIntegrator acc(c.radial_zones);
-    const RateProfile p = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                    c.ref_pressure_pa);
+    const RateProfile p =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa);
     // 60 seconds at a constant profile is exactly one minute of removal, so
     // the accumulated mean thickness equals the profile mean rate. Note this
     // is the AREA-WEIGHTED mean across zones, which sits slightly below the
     // centre rate because the imposed radial profile is domed.
-    for (int i = 0; i < 1200; ++i) acc.accumulate(p, 0.05);
+    for (int i = 0; i < 1200; ++i)
+        acc.accumulate(p, 0.05);
     CHECK_REL(acc.elapsed_s(), 60.0, 1e-9);
     CHECK_REL(acc.mean_thickness_nm(), p.mean_rate_nm_min, 1e-9);
     CHECK_LT(p.mean_rate_nm_min, c.reference_rate_nm_min);
@@ -678,13 +704,15 @@ FABSIM_TEST(integrator_reflects_the_whole_step_not_just_its_end) {
     // per-zone totals instead of reading the final operating point.
     RateConfig c;
     RateModel m(c);
-    const RateProfile good = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                       c.ref_pressure_pa);
-    const RateProfile drifted = m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm,
-                                          c.ref_pressure_pa * 1.8);
+    const RateProfile good =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa);
+    const RateProfile drifted =
+        m.profile(c.ref_temperature_k, c.ref_rf_power_w, c.ref_flow_sccm, c.ref_pressure_pa * 1.8);
     RateIntegrator acc(c.radial_zones);
-    for (int i = 0; i < 600; ++i) acc.accumulate(good, 0.05);
-    for (int i = 0; i < 600; ++i) acc.accumulate(drifted, 0.05);
+    for (int i = 0; i < 600; ++i)
+        acc.accumulate(good, 0.05);
+    for (int i = 0; i < 600; ++i)
+        acc.accumulate(drifted, 0.05);
 
     // 30 s of each, so one minute total: the mean of the two rates.
     const double expected = 0.5 * (good.mean_rate_nm_min + drifted.mean_rate_nm_min);

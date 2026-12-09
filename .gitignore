@@ -41,6 +41,7 @@ runs/
 out/
 *.ndjson
 !datasets/examples/*.ndjson
+!datasets/examples/*.manifest.json
 *.pgm
 !datasets/examples/*.pgm
 *.png

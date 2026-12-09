@@ -81,7 +81,14 @@ std::string derive_event_id(std::uint64_t run_seed, const std::string& producer,
 // surfaces at the emission site instead of in a consumer hours later.
 // ---------------------------------------------------------------------------
 
-enum class ModuleType { PlasmaEtch, Deposition, WaferRobot, VacuumSystem, GasDelivery, ThermalControl };
+enum class ModuleType {
+    PlasmaEtch,
+    Deposition,
+    WaferRobot,
+    VacuumSystem,
+    GasDelivery,
+    ThermalControl
+};
 const char* to_string(ModuleType t);
 
 enum class SensorQuality { Good, Degraded, Stale, Invalid };
@@ -123,7 +130,7 @@ struct StateChangePayload {
     EquipmentState to_state = EquipmentState::Offline;
     std::string trigger;
     bool accepted = true;
-    std::string reject_reason;                    // only when !accepted
+    std::string reject_reason;                     // only when !accepted
     std::vector<std::string> interlocks_violated;  // optional
 
     Json to_json() const;

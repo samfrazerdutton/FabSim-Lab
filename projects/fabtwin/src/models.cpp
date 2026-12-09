@@ -7,7 +7,9 @@
 namespace fabtwin {
 namespace {
 
-double clamp(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
+double clamp(double v, double lo, double hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
 
 [[noreturn]] void bad_arg(const std::string& msg) {
     throw std::invalid_argument("fabtwin/models: " + msg);
@@ -28,7 +30,8 @@ VacuumModel::VacuumModel(const VacuumConfig& cfg) : cfg_(cfg), pressure_pa_(kAtm
     if (cfg_.crossover_pa <= cfg_.base_pressure_pa) {
         bad_arg("crossover_pa must be above base_pressure_pa");
     }
-    if (cfg_.valve_max_conductance_m3_s <= 0.0) bad_arg("valve_max_conductance_m3_s must be positive");
+    if (cfg_.valve_max_conductance_m3_s <= 0.0)
+        bad_arg("valve_max_conductance_m3_s must be positive");
 }
 
 void VacuumModel::set_pressure_pa(double p) {
@@ -99,8 +102,8 @@ void VacuumModel::vent_step(double dt_s, double vent_conductance_m3_s) {
 
 double VacuumModel::steady_state_pressure_pa(double gas_flow_sccm, double valve_position) const {
     if (gas_flow_sccm < 0.0) bad_arg("gas_flow_sccm must not be negative");
-    const double q = gas_flow_sccm * kPaM3PerSecPerSccm + cfg_.leak_rate_pa_m3_s +
-                     extra_leak_pa_m3_s_;
+    const double q =
+        gas_flow_sccm * kPaM3PerSecPerSccm + cfg_.leak_rate_pa_m3_s + extra_leak_pa_m3_s_;
     const double pos = clamp(valve_position, 0.0, 1.0);
     const double fraction = cfg_.valve_min_fraction + (1.0 - cfg_.valve_min_fraction) * pos;
     const double c_valve = cfg_.valve_max_conductance_m3_s * fraction;
@@ -141,7 +144,7 @@ double VacuumModel::steady_state_pressure_pa(double gas_flow_sccm, double valve_
 // ---------------------------------------------------------------------------
 
 ThermalModel::ThermalModel(const ThermalConfig& cfg)
-    : cfg_(cfg), chuck_k_(cfg.coolant_temperature_k), wafer_k_(cfg.coolant_temperature_k) {
+      : cfg_(cfg), chuck_k_(cfg.coolant_temperature_k), wafer_k_(cfg.coolant_temperature_k) {
     if (cfg_.chuck_heat_capacity_j_k <= 0.0 || cfg_.wafer_heat_capacity_j_k <= 0.0) {
         bad_arg("heat capacities must be positive");
     }
@@ -185,9 +188,9 @@ void ThermalModel::step(double dt_s, double thermal_power_w, double rf_power_w,
     // stepping anyway keeps the model correct if a caller uses a coarser step
     // (time acceleration does exactly that), rather than silently going
     // unstable.
-    const double tau_min = std::min(cfg_.wafer_heat_capacity_j_k / std::max(k_he, 1e-9),
-                                    cfg_.chuck_heat_capacity_j_k /
-                                        std::max(cfg_.coolant_coupling_w_k + k_he, 1e-9));
+    const double tau_min =
+        std::min(cfg_.wafer_heat_capacity_j_k / std::max(k_he, 1e-9),
+                 cfg_.chuck_heat_capacity_j_k / std::max(cfg_.coolant_coupling_w_k + k_he, 1e-9));
     const int substeps = std::max(1, static_cast<int>(std::ceil(dt_s / (0.2 * tau_min))));
     const double h = dt_s / substeps;
 
@@ -195,9 +198,9 @@ void ThermalModel::step(double dt_s, double thermal_power_w, double rf_power_w,
         const double radiative = cfg_.wafer_emissivity * kStefanBoltzmann * cfg_.wafer_area_m2 *
                                  (std::pow(wafer_k_, 4.0) - std::pow(cfg_.wall_temperature_k, 4.0));
         const double q_he = k_he * (chuck_k_ - wafer_k_);
-        const double d_chuck = (heater - cfg_.coolant_coupling_w_k *
-                                             (chuck_k_ - cfg_.coolant_temperature_k) -
-                                q_he) / cfg_.chuck_heat_capacity_j_k;
+        const double d_chuck =
+            (heater - cfg_.coolant_coupling_w_k * (chuck_k_ - cfg_.coolant_temperature_k) - q_he) /
+            cfg_.chuck_heat_capacity_j_k;
         const double d_wafer = (q_he + plasma - radiative) / cfg_.wafer_heat_capacity_j_k;
         chuck_k_ += h * d_chuck;
         wafer_k_ += h * d_wafer;
@@ -212,7 +215,9 @@ void MfcModel::set_setpoint_sccm(double sccm) {
     setpoint_sccm_ = clamp(sccm, 0.0, cfg_.max_flow_sccm);
 }
 
-void MfcModel::set_calibration_factor(double f) { calibration_factor_ = clamp(f, 0.0, 2.0); }
+void MfcModel::set_calibration_factor(double f) {
+    calibration_factor_ = clamp(f, 0.0, 2.0);
+}
 
 void MfcModel::step(double dt_s) {
     if (dt_s <= 0.0) bad_arg("dt_s must be positive");
@@ -282,9 +287,8 @@ double RateModel::center_rate_nm_min(double wafer_temperature_k, double rf_deliv
     const double flow_term = std::pow(flow_sccm / cfg_.ref_flow_sccm, cfg_.flow_exponent);
     const double pressure_term =
         std::pow(pressure_pa / cfg_.ref_pressure_pa, cfg_.pressure_exponent);
-    const double arrhenius =
-        std::exp(-(cfg_.activation_energy_j_mol / kGasConstant) *
-                 (1.0 / wafer_temperature_k - 1.0 / cfg_.ref_temperature_k));
+    const double arrhenius = std::exp(-(cfg_.activation_energy_j_mol / kGasConstant) *
+                                      (1.0 / wafer_temperature_k - 1.0 / cfg_.ref_temperature_k));
     return cfg_.reference_rate_nm_min * rf_term * flow_term * pressure_term * arrhenius;
 }
 
@@ -312,11 +316,11 @@ double RateModel::radial_factor(double normalized_radius, double pressure_pa) co
     return 1.0 + (cfg_.radial_quadratic + tilt) * u2 + cfg_.radial_quartic * u2 * u2;
 }
 
-RateProfile RateModel::profile(double wafer_temperature_k, double rf_delivered_w,
-                               double flow_sccm, double pressure_pa) const {
+RateProfile RateModel::profile(double wafer_temperature_k, double rf_delivered_w, double flow_sccm,
+                               double pressure_pa) const {
     RateProfile out;
-    const double center = center_rate_nm_min(wafer_temperature_k, rf_delivered_w, flow_sccm,
-                                             pressure_pa);
+    const double center =
+        center_rate_nm_min(wafer_temperature_k, rf_delivered_w, flow_sccm, pressure_pa);
     out.zone_rate_nm_min.resize(cfg_.radial_zones);
     if (center <= 0.0) {
         out.mean_rate_nm_min = 0.0;
@@ -340,9 +344,8 @@ RateProfile RateModel::profile(double wafer_temperature_k, double rf_delivered_w
         var += d * d;
     }
     var /= n;
-    out.nonuniformity_pct = (out.mean_rate_nm_min > 0.0)
-                                ? 100.0 * std::sqrt(var) / out.mean_rate_nm_min
-                                : 0.0;
+    out.nonuniformity_pct =
+        (out.mean_rate_nm_min > 0.0) ? 100.0 * std::sqrt(var) / out.mean_rate_nm_min : 0.0;
     return out;
 }
 
@@ -373,7 +376,8 @@ void RateIntegrator::reset() {
 
 double RateIntegrator::mean_thickness_nm() const {
     double sum = 0.0;
-    for (double v : zone_nm_) sum += v;
+    for (double v : zone_nm_)
+        sum += v;
     return sum / static_cast<double>(zone_nm_.size());
 }
 
@@ -393,7 +397,9 @@ double RateIntegrator::nonuniformity_pct() const {
 // PumpHealthModel
 // ---------------------------------------------------------------------------
 
-void PumpHealthModel::set_wear_state(double wear) { wear_ = clamp(wear, 0.0, 1.0); }
+void PumpHealthModel::set_wear_state(double wear) {
+    wear_ = clamp(wear, 0.0, 1.0);
+}
 
 double PumpHealthModel::vibration_rms_m_s2(double pump_load) const {
     const double load = clamp(pump_load, 0.0, 1.0);

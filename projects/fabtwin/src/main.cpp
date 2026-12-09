@@ -9,9 +9,9 @@
 // reproducible by someone else and what an evaluation scores against; the
 // fault labels live there and never in the telemetry.
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstdint>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -138,8 +138,7 @@ int main(int argc, char** argv) {
                     static_cast<long long>(summary.wafers_aborted));
         std::printf("  throughput .......... %.2f wafers/hour\n", summary.throughput_wph);
         std::printf("  robot ............... %lld moves, %.1f%% utilization\n",
-                    static_cast<long long>(summary.robot_moves),
-                    100.0 * summary.robot_utilization);
+                    static_cast<long long>(summary.robot_moves), 100.0 * summary.robot_utilization);
         for (const auto& kv : summary.chamber_utilization) {
             std::printf("  chamber %-12s %.1f%% utilization\n", kv.first.c_str(),
                         100.0 * kv.second);

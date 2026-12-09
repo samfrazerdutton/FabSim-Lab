@@ -1,0 +1,135 @@
+# FabSim-Lab clang-tidy configuration.
+#
+# Pinned to clang-tidy 19.1.0 from PyPI so the same binary runs locally and in
+# CI:  python3 -m pip install clang-tidy==19.1.0
+#
+# Philosophy: enable the check families that find real defects in this kind of
+# code (bugprone, correctness, resource handling, portability) and disable the
+# stylistic ones that would fight the house style or the deliberate design
+# decisions recorded in docs/DESIGN_DECISIONS/. Every disabled check below has
+# a reason next to it -- a blanket -* with no explanation is how a linter
+# becomes decoration.
+Checks: >
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+
+  -readability-identifier-length,
+
+  -readability-function-cognitive-complexity,
+
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+
+  -cppcoreguidelines-avoid-do-while,
+
+  -cppcoreguidelines-macro-usage,
+
+  -modernize-use-trailing-return-type,
+
+  -misc-include-cleaner,
+
+  -misc-non-private-member-variables-in-classes,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+
+  -readability-avoid-nested-conditional-operator,
+
+  -cert-err58-cpp,
+
+  -cppcoreguidelines-special-member-functions,
+
+  -bugprone-easily-swappable-parameters,
+
+  -readability-braces-around-statements,
+  -google-readability-braces-around-statements,
+  -hicpp-braces-around-statements,
+
+  -cppcoreguidelines-pro-type-vararg,
+  -hicpp-vararg,
+  -cert-err33-c,
+
+  -concurrency-mt-unsafe,
+
+  -misc-const-correctness,
+
+  -modernize-use-nodiscard,
+
+# Reasons for each disabled check, in the order above:
+#
+#  magic-numbers            The physical models are full of numbers that ARE the
+#                           model: 101325 Pa, 5.67e-8 W/m2/K4, a 0.8 exponent.
+#                           Every one is named or commented at its definition
+#                           and documented in docs/MODELS.md. Hoisting them all
+#                           into constants would make the equations unreadable,
+#                           which is the opposite of the goal.
+#  identifier-length        Short names are correct in a physics context: dt,
+#                           T_c, u, r, Q, S. Spelling them out obscures the
+#                           relation to the written equation.
+#  function-cognitive-complexity
+#                           Hits the phase state machines, where one switch over
+#                           every phase in one place is clearer than the same
+#                           logic scattered across helpers.
+#  pro-type-union-access, pro-bounds-*
+#                           These demand gsl::span and friends. The project has
+#                           no third-party dependencies (ADR 0002), and indexing
+#                           in the parsing paths is explicitly bounds-checked.
+#  avoid-do-while           do/while(0) is the correct idiom for a statement-like
+#                           macro, which the test harness and logging macros use.
+#  macro-usage              Same: the test harness needs macros to capture
+#                           __FILE__ and __LINE__, and the logging macros exist
+#                           so a disabled level costs nothing.
+#  use-trailing-return-type Purely stylistic; the codebase is consistent without
+#                           it.
+#  misc-include-cleaner     Too noisy about transitively-included standard
+#                           headers to be useful here.
+#  non-private-member-variables-in-classes
+#                           Config structs are deliberately plain aggregates
+#                           with public members; that is their job.
+#  avoid-nested-conditional-operator
+#                           A clamp written as one nested conditional is clearer
+#                           than three statements.
+#  cert-err58-cpp           Flags the static test-registrar objects, which are
+#                           exactly how the test harness registers cases.
+#  special-member-functions The config aggregates want the implicit five.
+#  easily-swappable-parameters
+#                           Fires on every (double, double) physics signature.
+#                           The parameter names and the documented equation are
+#                           the mitigation.
+#  braces-around-statements A single-statement guard clause on one line is the
+#                           house style and .clang-format is configured to keep
+#                           it (AllowShortIfStatementsOnASingleLine). Enabling
+#                           this check would mean the formatter and the linter
+#                           disagree, which makes one of them useless.
+#  pro-type-vararg, vararg, cert-err33-c
+#                           The logger uses snprintf/fputs. Avoiding varargs
+#                           entirely would mean std::format (not available in
+#                           the minimum compiler) or a formatting dependency
+#                           (ADR 0002 forbids it). Buffer sizes are explicit and
+#                           snprintf truncates rather than overflowing; a failed
+#                           write to stderr has no useful recovery.
+#  concurrency-mt-unsafe    Fires on getenv, which is read exactly once during
+#                           logger initialisation before any worker thread
+#                           exists. Noted here rather than suppressed inline so
+#                           the reasoning is in one place.
+#  misc-const-correctness   Wants every std::lock_guard declared const, which is
+#                           noise: a lock guard is a scope marker and nobody
+#                           reads it.
+#  use-nodiscard            Wants [[nodiscard]] on every const accessor in the
+#                           physics models, which is dozens of annotations for
+#                           no defect-finding value.
+
+WarningsAsErrors: ''
+HeaderFilterRegex: '(shared|projects)/.*/(include|src)/.*\.(hpp|h)$'
+FormatStyle: file

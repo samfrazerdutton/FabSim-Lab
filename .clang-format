@@ -1,0 +1,42 @@
+# FabSim-Lab C++ formatting.
+#
+# The authoritative version is clang-format 19.1.7, installed from PyPI so the
+# same binary runs locally and in CI:
+#
+#     python -m pip install clang-format==19.1.7
+#     scripts/format.sh --check
+#
+# Pinning matters: clang-format output changes between major versions, so an
+# unpinned formatter turns CI into a version lottery.
+---
+Language: Cpp
+BasedOnStyle: Google
+
+ColumnLimit: 100
+IndentWidth: 4
+AccessModifierOffset: -4
+TabWidth: 4
+UseTab: Never
+
+# Keep the include blocks the code already groups by hand: the project header
+# first, then the standard library, then other project headers.
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+
+# Short bodies on one line are used throughout for accessors and guard clauses.
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
+
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: false
+AlignTrailingComments: true
+BinPackArguments: true
+BinPackParameters: true
+BreakConstructorInitializers: BeforeColon
+ConstructorInitializerIndentWidth: 6
+DerivePointerAlignment: false
+PointerAlignment: Left
+SpacesBeforeTrailingComments: 2
+Standard: c++20

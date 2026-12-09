@@ -96,7 +96,8 @@ public:
     // instead of ramping up from zero, which avoids a spurious transient at
     // the start of every recipe step.
     void preload(double desired_output) {
-        if (cfg_.ki != 0.0) integral_ = std::clamp(desired_output, cfg_.out_min, cfg_.out_max) / cfg_.ki;
+        if (cfg_.ki != 0.0)
+            integral_ = std::clamp(desired_output, cfg_.out_min, cfg_.out_max) / cfg_.ki;
         output_ = std::clamp(desired_output, cfg_.out_min, cfg_.out_max);
     }
 

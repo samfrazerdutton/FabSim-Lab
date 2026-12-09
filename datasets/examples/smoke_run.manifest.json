@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0.0",
+  "generated_utc": "2026-12-09T01:03:18.311411Z",
+  "config_origin": "projects/fabtwin/config/smoke.json",
+  "config": {
+    "facility_id": "FAB-A",
+    "tool_id": "TOOL-A",
+    "run": {
+      "seed": 20261208,
+      "dt_s": 0.05,
+      "telemetry_interval_s": 1,
+      "max_sim_time_s": 600
+    },
+    "lot": {
+      "id": "LOT-S",
+      "size": 2,
+      "recipe_id": "smoke_etch"
+    },
+    "recipes": {
+      "smoke_etch": {
+        "target_thickness_nm": 120,
+        "spec_thickness_tolerance_pct": 5,
+        "spec_nonuniformity_pct": 3,
+        "steps": [
+          {
+            "name": "main_etch",
+            "duration_s": 14,
+            "pressure_target_pa": 2.67,
+            "gas_flow_sccm": 200,
+            "rf_power_w": 1500,
+            "chuck_setpoint_k": 338.15,
+            "he_pressure_pa": 1333,
+            "plasma_on": true,
+            "max_stabilize_s": 20
+          }
+        ]
+      }
+    },
+    "chambers": {
+      "ETCH-01": {
+        "module_type": "plasma_etch",
+        "vacuum": {
+          "chamber_volume_m3": 0.05,
+          "turbo_speed_m3_s": 1.2,
+          "rough_speed_m3_s": 0.012,
+          "base_pressure_pa": 0.0001,
+          "leak_rate_pa_m3_s": 2e-06
+        },
+        "thermal": {
+          "coolant_temperature_k": 293.15,
+          "wall_temperature_k": 333.15
+        },
+        "rate": {
+          "reference_rate_nm_min": 500,
+          "radial_zones": 9
+        },
+        "initial_pump_wear": 0.05
+      }
+    },
+    "loadlocks": {
+      "LL-01": {
+        "volume_m3": 0.004,
+        "rough_speed_m3_s": 0.01
+      },
+      "LL-02": {
+        "volume_m3": 0.004,
+        "rough_speed_m3_s": 0.01
+      }
+    },
+    "robot": {
+      "equipment_id": "ROBOT-01",
+      "base_move_s": 3.2,
+      "align_s": 1.1
+    },
+    "faults": []
+  },
+  "summary": {
+    "sim_time_s": 98.69999999999654,
+    "wafers_started": 2,
+    "wafers_completed": 2,
+    "wafers_aborted": 0,
+    "wafers_within_spec": 2,
+    "events_published": 418,
+    "robot_moves": 4,
+    "robot_utilization": 0.17527862208714,
+    "throughput_wafers_per_hour": 72.94832826747977,
+    "chamber_utilization": {
+      "ETCH-01": 0.3130699088146037
+    },
+    "fault_manifest": []
+  },
+  "event_log": "datasets/examples/smoke_run.ndjson"
+}

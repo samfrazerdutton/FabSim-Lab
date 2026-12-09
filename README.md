@@ -1,0 +1,486 @@
+# FabSim-Lab
+
+**Semiconductor Manufacturing Simulation & Intelligence Laboratory**
+
+A platform for simulating semiconductor processing equipment and building the
+software that would sit around it: a physics-coupled equipment digital twin, a
+GPU-accelerated wafer inspection pipeline, predictive maintenance, an equipment
+control-system simulator, and privacy-preserving cross-facility analytics —
+communicating through one versioned event schema.
+
+---
+
+## Honest status
+
+This is an in-progress portfolio project, and the table below is the single
+place to find out what actually runs. Nothing is listed as working unless it
+builds, executes and has tests that pass.
+
+| # | Project | Status | What exists today |
+|---|---|---|---|
+| 1 | **FabTwin** — equipment digital twin | ✅ **working** | Coupled physics, closed-loop control, cluster-tool scheduling, fault injection, full event stream. 112 test cases. |
+| 2 | **WaferVision** — GPU defect detection | 🔲 **not started** | — |
+| 3 | **FabPredict** — predictive maintenance | 🔲 **not started** | — |
+| 4 | **FabControl** — equipment control simulator | 🔲 **not started** | Its interface boundary with FabTwin is designed and documented; no code. |
+| 5 | **FabCrypt** — encrypted analytics (CKKS) | 🔲 **not started** | Integration target surveyed (see below); no code. |
+| — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus. 80 test cases. |
+| — | Unified dashboard | 🔲 **not started** | — |
+| — | CI | ⚠️ **written, never executed** | Nine jobs configured. Every job that can run on the dev machine passes via `scripts/ci_local.sh`; four (bare-container build, clang-tidy, ruff/mypy, secret scan) have **not** been exercised because the repo has no remote yet. |
+
+**Total: 10 test suites, 192 cases, 0 failures.** Verify with
+`scripts/run_tests.sh`.
+
+The sections below describe the whole intended platform, with the status of
+each part marked. See [`ROADMAP.md`](ROADMAP.md) for the plan and
+[`NEXT_SESSION.md`](NEXT_SESSION.md) for exactly where work stopped.
+
+---
+
+## Why this project exists
+
+Semiconductor equipment software is an unusual engineering problem. It is
+hardware-adjacent and real-time-ish; it has hard safety requirements that must
+not be bypassable from application code; its performance problems are genuinely
+in the data path rather than in the framework; and its data is commercially
+sensitive enough that cross-facility analysis is a cryptography problem rather
+than a database problem.
+
+FabSim-Lab is an attempt to build something in each of those areas and connect
+them, rather than five unrelated demos. The connective tissue — one versioned
+event schema, one reproducibility guarantee, one honest benchmark methodology —
+is as much the point as the individual applications.
+
+### Semiconductor manufacturing context
+
+A 300 mm wafer passes through hundreds of process steps. The ones modelled here
+are **plasma etch** and **thin-film deposition**, performed in vacuum chambers
+clustered around a central transfer robot — a *cluster tool*. A wafer leaves its
+atmospheric carrier (FOUP), passes through a load lock into vacuum, is moved by
+the robot into a process module, is processed against a *recipe* (a timed
+sequence of pressure, gas flow, RF power and temperature setpoints), and comes
+back out to be inspected.
+
+The things that go wrong are mostly slow: a heater loses efficiency, a seal
+starts leaking, a mass flow controller drifts out of calibration, a pump bearing
+wears. They are detectable long before they cause a scrapped wafer, *if* you are
+watching the right signal — which is often the **actuator**, not the process
+variable. A longer treatment is in
+[`docs/SEMICONDUCTOR_PROCESS_OVERVIEW.md`](docs/SEMICONDUCTOR_PROCESS_OVERVIEW.md).
+
+> **This project simulates a class of equipment, not any company's product.** The
+> models are simplified and uncalibrated, they reproduce no vendor's tool, and
+> they use no proprietary recipe. Each model documents its governing equation,
+> its assumptions and its limits. Nothing here should be used to predict the
+> behaviour of real hardware, and nothing here is intended to control it.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph shared ["shared/ — the contract (✅ working)"]
+        SCHEMA["schemas/v1/<br/>8 JSON Schemas<br/><i>single source of truth</i>"]
+        CORE["fabsim_shared<br/>JSON · deterministic RNG<br/>config · logging · event bus"]
+    end
+
+    subgraph twin ["FabTwin (✅ working)"]
+        MODELS["physical models<br/>vacuum · thermal · MFC<br/>RF · rate · pump health"]
+        LOOPS["PI control loops"]
+        TOOL["cluster tool<br/>robot · load locks<br/>scheduler"]
+        FAULTS["fault injection<br/><i>perturbs model parameters</i>"]
+        MODELS --> LOOPS --> TOOL
+        FAULTS -.-> MODELS
+    end
+
+    CONTROL["FabControl 🔲<br/>state machine · interlocks<br/>command admission"]
+    VISION["WaferVision 🔲<br/>CUDA + CPU<br/>defect detection"]
+    PREDICT["FabPredict 🔲<br/>anomaly detection<br/>health scoring"]
+    CRYPT["FabCrypt 🔲<br/>CKKS aggregate<br/>across facilities"]
+    DASH["dashboard 🔲"]
+
+    SCHEMA -.->|validates| CORE
+    CORE --> twin
+    TOOL -->|"equipment.telemetry<br/>wafer.process_event"| BUS(("event bus<br/>+ NDJSON log"))
+    CONTROL -->|equipment.state_change| BUS
+    VISION -->|"inspection.result<br/>defect.statistics"| BUS
+    PREDICT -->|maintenance.alert| BUS
+    BUS --> VISION
+    BUS --> PREDICT
+    BUS --> DASH
+    CONTROL <-->|commands| TOOL
+    BUS --> CRYPT
+    PREDICT -->|alerts| CONTROL
+
+    style shared fill:#e8f4ea,stroke:#2d6a4f
+    style twin fill:#e8f4ea,stroke:#2d6a4f
+    style CONTROL fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style VISION fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style PREDICT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style CRYPT fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+    style DASH fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 4
+```
+
+Green is implemented and tested. Dashed grey is designed but not built.
+
+Full detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Quick start
+
+Needs a C++20 compiler and CMake 3.22+. **Nothing else** — no package manager,
+no network access, no GPU. (See
+[ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md) for
+why the C++ core carries no third-party dependencies.)
+
+```bash
+git clone https://github.com/samfrazerdutton/FabSim-Lab.git
+cd FabSim-Lab
+
+scripts/build.sh                 # configure + build, Release, CPU-only
+scripts/run_tests.sh             # 10 suites, 192 cases
+scripts/demo.sh                  # the demonstration
+```
+
+`scripts/demo.sh` runs a healthy 25-wafer lot and then the same lot with seven
+injected faults, and prints them side by side:
+
+```
+  metric                       healthy      faults
+  ------------------------------------------------
+  simulated time              1520.2 s    1638.2 s
+  wafers completed                  25          25
+  wafers within spec                25          14
+  wafers aborted                     0           0
+  throughput                 59.20 wph   54.94 wph
+  robot moves                       50          50
+  robot utilization              14.3%       14.9%
+  events published                7875        8465
+  ETCH-01 utilization            80.3%       79.7%
+  ETCH-02 utilization            73.7%       77.0%
+
+  faults: 7 injected fault(s), ground truth
+    etch01_pump_bearing_wear     pump_bearing_wear          ETCH-01    from    60.0 s
+    etch01_heater_decay          heater_degradation         ETCH-01    from   200.0 s
+    etch02_slow_leak             chamber_leak               ETCH-02    from   350.0 s
+    ...
+```
+
+The output is readable with ordinary tools, which is deliberate:
+
+```bash
+head -1 runs/healthy.ndjson | python3 -m json.tool
+grep '"stage":"recipe_complete"' runs/faults.ndjson | grep -c '"within_spec":false'
+```
+
+Optional CUDA build (needs `nvcc`; falls back to CPU and says so if absent):
+
+```bash
+scripts/build.sh --cuda
+```
+
+---
+
+## The five applications
+
+### 1. FabTwin — equipment digital twin ✅
+
+**[`projects/fabtwin/`](projects/fabtwin/) · [models and assumptions](projects/fabtwin/docs/MODELS.md)**
+
+A cluster tool with load locks, a serialized vacuum robot and concurrent plasma
+chambers. Six coupled physical models under two PI control loops, scheduled
+fault injection, and the full run published as schema-conformant NDJSON.
+
+The design claim worth checking is that **faults perturb model parameters, not
+signals.** A heater fault reduces heater efficiency; the control loop
+compensates by raising ESC thermal power from 3217 W until it **saturates at
+5000 W**; only then does chuck temperature fall from 338.2 K to 333.0 K; the
+Arrhenius term in the rate law then drops and the wafer comes out of spec. The
+actuator moves before the process variable — which is what makes actuator
+telemetry a genuine leading indicator, and it only exists because the loops are
+actually simulated.
+
+Measured: healthy lot 25/25 within spec at 59.2 wafers/hour; the same lot with
+faults 14/25 at 54.9 wafers/hour. A healthy wafer lands at −0.1% deviation from
+its 500 nm target with 0.28% non-uniformity.
+
+### 2. WaferVision — GPU-accelerated defect detection 🔲
+
+**Planned.** Wafer inspection: preprocessing, wafer-region segmentation, defect
+detection, connected-component labelling, classification, radial defect mapping
+and statistics.
+
+Two decisions already made. First, **custom CUDA kernels compared against
+genuine CPU implementations**, not library calls relabelled as acceleration —
+which the absence of OpenCV on the development machine turns from a discipline
+into a necessity. Second, **its own image I/O** (PGM/PPM), keeping the
+zero-dependency rule.
+
+Benchmarks will record hardware, build mode, input size, repetition count,
+warm-up procedure, and transfer time separately from kernel time. Any benchmark
+that cannot run on available hardware will be marked pending, not estimated.
+Target GPU: RTX 2060 Max-Q, 6 GiB, sm_75, CUDA 13.2.
+
+### 3. FabPredict — predictive maintenance 🔲
+
+**Planned.** Consumes `equipment.telemetry` and `equipment.state_change`;
+emits `maintenance.alert`. Staged from reliable to complex: static thresholds,
+rolling z-score, EWMA drift, then isolation forest and a multivariate residual
+model — each a real step up in capability, with false-positive rate and
+detection latency measured against FabTwin's ground-truth fault manifest.
+
+The `maintenance_alert` schema already requires every alert to carry the
+**signal evidence** that produced it, so a finding can be audited rather than
+trusted. The schema's `health_score` field is documented as a heuristic
+aggregate and explicitly **not** a validated remaining-useful-life estimate.
+
+### 4. FabControl — equipment control simulator 🔲
+
+**Planned.** A nine-state deterministic equipment state machine
+(`OFFLINE · INITIALIZING · IDLE · READY · PROCESSING · PAUSED · FAULT ·
+RECOVERY · EMERGENCY_STOP`), command admission, and simulated safety
+interlocks that application commands cannot bypass.
+
+Its boundary with FabTwin is already designed and is the reason `Chamber`
+deliberately does *not* decide whether it is allowed to process: the physics and
+the safety logic live in different components, because a simulator where the
+physics can bypass the interlocks teaches the wrong lesson. The
+`equipment_state_change` schema is written and includes `interlocks_violated`.
+
+> **This is an educational simulator.** It will not connect to real
+> manufacturing equipment, and it will not contain anything that could bypass a
+> real industrial safety system.
+
+### 5. FabCrypt — privacy-preserving analytics 🔲
+
+**Planned.** Several simulated facilities each encrypt their defect statistics
+under CKKS; a central analytics service computes aggregates **on ciphertexts**;
+an authorized evaluator decrypts only the final result.
+
+The integration target has been surveyed:
+[GPU-Resident-Library](https://github.com/samfrazerdutton/GPU-Resident-Library)
+is a from-scratch GPU-resident CKKS implementation whose primitives are
+validated bit-exact against OpenFHE, present on this machine and building
+against an OpenFHE installation under `/usr/local`. It will be used **through a
+documented backend interface, as a separate project, unmodified**, with OpenFHE
+CPU as the portable fallback so the demonstration builds without a GPU.
+
+The `encrypted_analytics_request` schema is written. It is explicit that only
+ciphertext metadata is in the clear, that the SHA-256 digest is an integrity
+check and **not** sender authentication, and that aggregation weights are public
+by construction. CKKS limitations — approximation error, multiplicative depth,
+scale management, key custody — will be documented as first-class results, and
+the threat model will be stated precisely rather than claiming CKKS alone
+guarantees privacy.
+
+---
+
+## Technology stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Simulation core | **C++20** | the performance-sensitive and hardware-adjacent parts |
+| GPU | **CUDA** (optional, detected) | custom kernels with measured CPU comparison |
+| Parallel CPU | **OpenMP** (optional, detected) | fair multi-threaded CPU baseline |
+| Build | **CMake 3.22+** | CPU-only by default; CUDA opt-in |
+| Safe state management | **Rust** (planned, FabControl) | where it earns its place, not for appearance |
+| ML / analysis | **Python 3.12** (planned) | the right tool; pinned and locked |
+| Cryptography | **CKKS** via GPU-Resident-Library / OpenFHE | real homomorphic arithmetic, never substituted |
+| Dashboard | **React + TypeScript + FastAPI** (planned) | |
+| C++ dependencies | **none** | [ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md) |
+
+The no-dependency rule is a real constraint with a real cost — roughly 1,100
+lines of JSON parser, test harness, RNG, config loader and logger that a
+dependency would have provided. It was taken because `sudo` needs a password on
+the development machine (so `apt install` is unavailable to an automated build)
+and because a reviewer should be able to clone and run with a compiler and
+nothing else. The judgement is that a reviewer can read all 1,100 lines, and
+cannot read nlohmann/json.
+
+---
+
+## Hardware and software requirements
+
+Full detail in [`docs/HARDWARE_REQUIREMENTS.md`](docs/HARDWARE_REQUIREMENTS.md).
+
+**To build and run everything that currently exists:** a C++20 compiler
+(g++ 13+ or clang 16+) and CMake 3.22+. No GPU, no network, no package manager.
+
+**Reference environment**, which is what every documented command and every
+benchmark records:
+
+| | |
+|---|---|
+| OS | WSL Ubuntu 24.04.4 on Windows 11 ([ADR 0001](docs/DESIGN_DECISIONS/0001-wsl-is-the-reference-build-environment.md)) |
+| Compiler | g++ 13.3.0 |
+| CMake | 3.28.3 |
+| CPU | 16 logical cores |
+| RAM | 15.8 GB |
+| GPU | NVIDIA RTX 2060 Max-Q, 6 GiB, **sm_75** |
+| CUDA | 13.2, driver 595.97 |
+
+A Windows-native build is **not claimed to work** and is not tested: the host
+has no usable MSVC/CUDA combination. Claiming an untested platform is exactly
+what this repository must not do.
+
+---
+
+## Engineering practices
+
+**Reproducibility.** One seed reproduces one run exactly, including every event
+id. Both the PRNG *and* its distributions are implemented here, because the C++
+standard specifies engines but not distributions and the three major standard
+libraries genuinely differ. `test_determinism` asserts it by writing two runs to
+disk and diffing them line by line.
+
+**Tests assert relations, not remembered output.** The vacuum model is checked
+against $P = Q/S_{eff}$ from the throughput equation; the thermal model against
+the 63.2% first-order crossing after one computed time constant; the rate model
+against its configured power-law exponent. A failure therefore means the physics
+is wrong, not that a number moved.
+
+**Benchmarks will be honest.** Every measurement records hardware, software
+versions, compiler flags, build mode, input size, repetitions, warm-up and
+variation. No Debug-CPU-versus-Release-GPU comparisons. No invented numbers. A
+benchmark that cannot run on the available hardware is marked **pending**, not
+estimated. See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+
+**Ground truth stays out of the data.** Injected fault labels go to the run
+manifest, never the telemetry stream — a test scans the whole stream and fails
+if one leaks. Otherwise any detection result measured against them would be
+worthless.
+
+**Bugs are recorded, not quietly fixed.** Five real defects that running the
+simulation exposed are documented in
+[`projects/fabtwin/README.md`](projects/fabtwin/README.md#bugs-this-caught),
+each with the regression test that now covers it. The most instructive: the ESC
+heater was undersized at 3000 W against a 3375 W steady requirement, so it
+saturated permanently and the temperature loop had no authority at all — and it
+*looked* fine because the saturated equilibrium happened to land near the
+setpoint.
+
+---
+
+## Repository layout
+
+```
+shared/              the cross-project contract
+  schemas/v1/        8 JSON Schemas — the single source of truth
+  include/ src/      fabsim_shared: JSON, RNG, config, logging, event bus
+  tests/             5 suites, 80 cases
+projects/
+  fabtwin/           ✅ the digital twin
+  wafervision/       🔲 scaffolded, empty
+  fabpredict/        🔲 scaffolded, empty
+  fabcontrol/        🔲 scaffolded, empty
+  fabcrypt/          🔲 scaffolded, empty
+docs/
+  ARCHITECTURE.md    how the pieces fit
+  SEMICONDUCTOR_PROCESS_OVERVIEW.md
+  HARDWARE_REQUIREMENTS.md
+  BENCHMARKS.md      methodology, and results as they are measured
+  DESIGN_DECISIONS/  numbered ADRs
+scripts/             build.sh, run_tests.sh, demo.sh, compare_runs.py
+dashboard/           🔲 scaffolded, empty
+benchmarks/          🔲 scaffolded, empty
+```
+
+---
+
+## Testing status
+
+```
+$ scripts/run_tests.sh
+[build/bin/test_fabtwin_chamber]     23 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_controller]  11 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_determinism]  8 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_models]      46 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_fabtwin_tool]        24 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_config]       17 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_event_bus]    14 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_events]       16 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_json]         17 case(s), 0 failed, 0 assertion failure(s)
+[build/bin/test_shared_rng]          16 case(s), 0 failed, 0 assertion failure(s)
+---
+suites: 10  cases: 192  failed cases: 0  assertion failures: 0
+```
+
+Clean build under `-Wall -Wextra -Wpedantic -Wshadow -Wconversion
+-Wsign-conversion -Wold-style-cast -Wdouble-promotion` with no warnings —
+verified with **gcc 13.3 Release, gcc Debug and clang Release, all with
+`-Werror`**, via `scripts/ci_local.sh`.
+
+That script mirrors the CI workflow so it can be verified before CI has ever
+run, and it reports a check whose tool is missing as SKIP with the reason rather
+than as a silent pass. It has already earned its place: it caught two real
+portability defects that would otherwise have failed the first push — a GNU
+variadic-macro extension (`,##__VA_ARGS__`) that clang rejects under `-Werror`,
+and an unused lambda capture.
+
+```
+  PASS  cpp-release build (-Werror) and ctest
+  PASS  cpp-debug build (-Werror) and ctest
+  PASS  cpp-clang build (-Werror) and ctest
+  PASS  schemas-json (every file parses)
+  PASS  schema-conformance (real events)
+  PASS  determinism (two processes, identical logs)
+  PASS  clang-format (pinned 19.1.7)
+  PASS  docs (links, required files, declared counts)
+  PASS  demo smoke configuration runs
+```
+
+**CI itself has never executed**, because the repository has no remote yet. The
+four jobs that cannot run locally — the bare-container build, clang-tidy,
+ruff/mypy, and the secret scan — are unexercised, and
+[`NEXT_SESSION.md`](NEXT_SESSION.md) says so and makes pushing the first task.
+
+**No CUDA execution tests have run yet** — there is no CUDA code yet. When there
+is, GPU tests will be marked as requiring local or self-hosted hardware, because
+GitHub-hosted runners have no NVIDIA GPU and pretending otherwise would be
+dishonest. The schema conformance test additionally validates **1289 real
+emitted events** against the shipped schemas, cross-checked by two independent
+validators that must agree, and its own negative control is verified: a log with
+one corrupted field is detected and the test exits non-zero.
+
+---
+
+## Known limitations
+
+* **Three of five applications do not exist yet.** The status table above is the
+  authority.
+* The physical models are simplified and uncalibrated. The etch-rate law is
+  phenomenological with illustrative coefficients; absolute magnitudes are
+  arbitrary and only the response structure is meaningful.
+* No spatial fields anywhere — no CFD, plasma sheath, species transport or
+  surface chemistry. Centre-to-edge behaviour is imposed, not computed.
+* `wafer_temperature_virtual` is a model estimate, not an instrument.
+* The cluster-tool scheduler is a simple priority rule, not an optimizing
+  dispatcher.
+* No cross-process or cross-machine transport. The event bus is in-process plus
+  an NDJSON file; `EventSink` is the seam a broker would plug into.
+* Windows-native builds are untested.
+
+---
+
+## Roadmap
+
+[`ROADMAP.md`](ROADMAP.md) has the full plan.
+[`NEXT_SESSION.md`](NEXT_SESSION.md) records exactly where work stopped, what
+was verified, and the next concrete tasks.
+
+Near term, in order: FabControl (state machine and interlocks, which FabTwin is
+already structured to accept) → WaferVision (CPU path first, then custom CUDA
+kernels with measured comparison) → FabPredict → FabCrypt → unified dashboard.
+
+## Contributing & security
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md)
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
+`GPU-Resident-Library` is a **separate project** by the same author and is not
+vendored here. It will be integrated through a documented interface, unmodified,
+preserving its own build and test system.

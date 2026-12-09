@@ -1,0 +1,143 @@
+# Security
+
+## What this project is, and is not
+
+FabSim-Lab is an **educational simulation platform**. It simulates a class of
+semiconductor processing equipment in software.
+
+It must not become anything else, and the following are hard boundaries rather
+than current limitations:
+
+* **It does not connect to real manufacturing equipment.** There is no device
+  driver, no fieldbus, no SECS/GEM or EDA implementation, no serial or Ethernet
+  equipment protocol, and none will be added.
+* **It contains nothing that could bypass a real industrial safety system.**
+  FabControl simulates interlocks so that the *software architecture* of an
+  interlocked controller can be studied. It is not, and will not become, a
+  description of how to defeat one.
+* **Its physical models are uncalibrated and reproduce no vendor's tool.**
+  Nothing here should be used to predict, diagnose or control real hardware.
+  See [`projects/fabtwin/docs/MODELS.md`](projects/fabtwin/docs/MODELS.md) for
+  what each model does and does not claim.
+* **It contains no proprietary process recipe.** The recipes under
+  `projects/fabtwin/config/` are plausible placeholders with illustrative
+  setpoints.
+
+If a contribution would move the project across any of those lines, it does not
+belong here regardless of technical merit.
+
+---
+
+## Reporting a vulnerability
+
+Open a GitHub issue for anything non-sensitive. For something you would rather
+not post publicly, open a GitHub security advisory on the repository
+(**Security → Advisories → Report a vulnerability**), which is private until
+disclosed.
+
+This is a personal portfolio project with no service attached and no users to
+protect, so there is no formal SLA. Expect a response in days rather than
+hours.
+
+---
+
+## Security posture
+
+### Secrets
+
+No credential, key, token or secret is committed, and none is needed to build,
+test or run anything in the repository.
+
+* `.gitignore` excludes `.env*`, `secrets/`, `*.pem`, `*.key`.
+* `gitleaks` runs in CI against the full history.
+* Nothing in the codebase reads an API key or contacts a network service.
+
+### Input validation
+
+Every external input is validated, and the project treats a silent default as a
+bug rather than a convenience.
+
+| Input | Validation |
+|---|---|
+| JSON (config, event logs) | hand-written parser with a 64-level nesting cap, explicit malformed-input tests including a nesting bomb, and byte-offset error reporting |
+| Configuration files | strict typing — a present key of the wrong type is an error naming the path, never a fallback; numeric range checks; duplicate equipment ids rejected |
+| Event envelopes | validated against the JSON Schema on construction; an incompatible schema major version is rejected rather than interpreted |
+| Identifiers | pattern-checked (`^[A-Z0-9][A-Z0-9_-]{0,31}$`) at the emission site, so an unroutable id fails there rather than in a consumer |
+| Numeric output | non-finite values are rejected at serialization — a simulation emitting NaN pressure is a bug, not something to encode as `null` |
+| NDJSON logs on replay | a malformed line throws with its line number, so a truncated log is diagnosable rather than silently short |
+
+### Memory safety
+
+The C++ is written to avoid the usual classes rather than to catch them
+afterwards:
+
+* No raw `new`/`delete` and no manual buffer arithmetic in the simulation code.
+  Owned resources use `std::unique_ptr` or `std::vector`.
+* Container access in parsing and indexing paths is bounds-checked explicitly,
+  and a violation throws.
+* The warning set treated as errors in CI includes `-Wconversion`,
+  `-Wsign-conversion`, `-Wshadow` and `-Wold-style-cast`; the tree is
+  warning-free under gcc and clang.
+* Known gap, stated rather than implied: **ASan, UBSan and Valgrind have not
+  been run yet.** A sanitizer CI job is a Phase 7 item. Until it exists, memory
+  safety here rests on construction and review, not on dynamic verification.
+
+### Dependencies
+
+The C++ core has **no third-party dependencies**
+([ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md)),
+which removes transitive supply-chain risk from the part of the project that is
+most of the code. That is a genuine security benefit of a decision taken for
+other reasons, and it comes with the matching cost: bugs in the JSON parser,
+the RNG and the config loader are ours.
+
+Where dependencies do appear they are pinned to an exact version:
+`clang-format==19.1.7`, `jsonschema==4.23.0`, `ruff==0.8.4`, `mypy==1.14.0`.
+GitHub Actions are pinned to a major tag.
+
+### CI permissions
+
+The workflow declares `permissions: contents: read`. No job writes to the
+repository, publishes a package, or needs a secret beyond the automatic
+`GITHUB_TOKEN` that `gitleaks` uses.
+
+---
+
+## Threat model for FabCrypt
+
+FabCrypt is not implemented yet. When it is, its threat model will be stated
+precisely in `projects/fabcrypt/docs/THREAT_MODEL.md`, because the most common
+failure in a privacy-preserving demonstration is overclaiming what the
+cryptography achieves.
+
+Already fixed by the schema, and worth stating here so the design cannot drift:
+
+* **Only ciphertext metadata is in the clear.** Metric *names*, slot count,
+  ring dimension and scaling bits are public; metric *values* are not.
+* **The SHA-256 digest on a ciphertext is an integrity check, not sender
+  authentication.** The schema says so at the field. Anyone who can submit a
+  request can compute a valid digest.
+* **Aggregation weights are public by construction**, because the analytics
+  service needs them to compute a weighted mean. A facility's wafer count is
+  therefore disclosed.
+* **CKKS alone does not guarantee privacy.** It protects the values during
+  computation. It does not address key custody, collusion between the evaluator
+  and the service, side channels, traffic analysis, or what a facility can infer
+  about others from the aggregate it receives. Each of those will be listed as
+  in or out of scope explicitly.
+
+---
+
+## What is deliberately absent
+
+| Absent | Why |
+|---|---|
+| Any network listener | nothing in the repository opens a socket |
+| Any equipment protocol | see the boundary statement above |
+| Authentication or authorization | there is no service and no multi-user surface |
+| Encryption at rest | run logs are simulated data with no sensitive content |
+| A sandbox for configuration files | a config is code you chose to run; treat an untrusted one as you would an untrusted script |
+
+The dashboard (Phase 7) will introduce the project's first network surface. It
+will bind to localhost by default, and its threat model will be written before
+it is built rather than after.

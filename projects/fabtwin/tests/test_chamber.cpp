@@ -213,12 +213,11 @@ FABSIM_TEST(telemetry_is_schema_conformant_and_complete) {
 
     // Every sensor must be present on every sample, so a consumer can build a
     // fixed feature vector.
-    const char* expected[] = {"chamber_pressure",    "throttle_valve_position",
-                              "gas_flow_total",      "chuck_temperature",
-                              "wafer_temperature_virtual", "esc_thermal_power",
-                              "rf_forward_power",    "rf_reflected_power",
-                              "he_backside_pressure", "pump_vibration_rms",
-                              "pump_rotor_speed",    "pump_motor_current"};
+    const char* expected[] = {
+        "chamber_pressure",   "throttle_valve_position",   "gas_flow_total",
+        "chuck_temperature",  "wafer_temperature_virtual", "esc_thermal_power",
+        "rf_forward_power",   "rf_reflected_power",        "he_backside_pressure",
+        "pump_vibration_rms", "pump_rotor_speed",          "pump_motor_current"};
     for (const char* name : expected) {
         CHECK_MSG(sensors.contains(name), std::string("missing sensor ") + name);
         if (sensors.contains(name)) {
@@ -438,7 +437,8 @@ FABSIM_TEST(sensor_degradation_biases_the_reading_and_not_the_process) {
     // Hold at base long enough for the pressure to settle onto its leak-
     // determined hold value, so the before/after comparison is not made
     // against a still-falling transient.
-    for (int i = 0; i < 40000; ++i) c.step(0.05, 100.0, none);
+    for (int i = 0; i < 40000; ++i)
+        c.step(0.05, 100.0, none);
     const double true_before = c.true_pressure_pa();
     const double reported_before =
         c.telemetry(100.0).to_json().at("sensors").at("chamber_pressure").at("value").as_double();
@@ -449,8 +449,8 @@ FABSIM_TEST(sensor_degradation_biases_the_reading_and_not_the_process) {
     const double reported_after =
         biased.at("sensors").at("chamber_pressure").at("value").as_double();
 
-    CHECK_REL(true_after, true_before, 1e-3);            // physics untouched
-    CHECK_GT(reported_after - reported_before, 0.3);     // reading shifted
+    CHECK_REL(true_after, true_before, 1e-3);         // physics untouched
+    CHECK_GT(reported_after - reported_before, 0.3);  // reading shifted
     // The simulation knows the sensor is degraded; a real tool would not.
     CHECK_EQ(biased.at("sensors").at("chamber_pressure").at("quality").as_string(),
              std::string("degraded"));

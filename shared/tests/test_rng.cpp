@@ -101,7 +101,8 @@ FABSIM_TEST(uniform_int_is_not_modulo_biased) {
     const int span = 3;
     long counts[3] = {0, 0, 0};
     const int n = 300000;
-    for (int i = 0; i < n; ++i) counts[r.uniform_int(0, span - 1)]++;
+    for (int i = 0; i < n; ++i)
+        counts[r.uniform_int(0, span - 1)]++;
     for (int k = 0; k < span; ++k) {
         const double frac = static_cast<double>(counts[k]) / n;
         CHECK_NEAR(frac, 1.0 / span, 0.01);
@@ -185,7 +186,8 @@ FABSIM_TEST(bernoulli_matches_its_probability) {
 FABSIM_TEST(reseed_restarts_the_stream) {
     Rng r(100);
     std::vector<std::uint64_t> first;
-    for (int i = 0; i < 50; ++i) first.push_back(r.next_u64());
+    for (int i = 0; i < 50; ++i)
+        first.push_back(r.next_u64());
     r.reseed(100);
     for (int i = 0; i < 50; ++i) {
         CHECK_EQ(r.next_u64(), first[static_cast<std::size_t>(i)]);

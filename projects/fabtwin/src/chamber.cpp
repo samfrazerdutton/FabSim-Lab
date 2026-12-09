@@ -55,7 +55,8 @@ const char* to_string(ChamberPhase p) {
 
 double Recipe::nominal_duration_s() const {
     double total = 0.0;
-    for (const auto& s : steps) total += s.duration_s;
+    for (const auto& s : steps)
+        total += s.duration_s;
     return total;
 }
 
@@ -74,8 +75,8 @@ Recipe Recipe::from_config(const fabsim::Config& cfg) {
     for (std::size_t i = 0; i < steps.size(); ++i) {
         const fabsim::Json& s = steps[i];
         if (!s.is_object()) {
-            throw fabsim::ConfigError("config (" + cfg.origin() + "): recipe '" + r.id +
-                                      "' step " + std::to_string(i) + " must be an object");
+            throw fabsim::ConfigError("config (" + cfg.origin() + "): recipe '" + r.id + "' step " +
+                                      std::to_string(i) + " must be an object");
         }
         RecipeStep step;
         step.name = s.string_or("name", "step" + std::to_string(i));
@@ -143,9 +144,8 @@ ChamberConfig ChamberConfig::from_config(const fabsim::Config& cfg,
 
     c.rate.reference_rate_nm_min =
         cfg.number("rate.reference_rate_nm_min", c.rate.reference_rate_nm_min);
-    c.rate.radial_zones =
-        static_cast<std::size_t>(cfg.integer("rate.radial_zones",
-                                             static_cast<std::int64_t>(c.rate.radial_zones)));
+    c.rate.radial_zones = static_cast<std::size_t>(
+        cfg.integer("rate.radial_zones", static_cast<std::int64_t>(c.rate.radial_zones)));
     if (c.rate.radial_zones < 2 || c.rate.radial_zones > 64) {
         throw fabsim::ConfigError("config (" + cfg.origin() + "): rate.radial_zones must be 2..64");
     }
@@ -175,16 +175,16 @@ ChamberConfig ChamberConfig::from_config(const fabsim::Config& cfg,
 // ---------------------------------------------------------------------------
 
 Chamber::Chamber(const ChamberConfig& cfg, const fabsim::Rng& rng)
-    : cfg_(cfg),
-      vacuum_(cfg.vacuum),
-      thermal_(cfg.thermal),
-      mfc_(cfg.mfc),
-      rf_(cfg.rf),
-      rate_(cfg.rate),
-      pump_(cfg.pump),
-      integrator_(cfg.rate.radial_zones),
-      pressure_pi_(cfg.pressure_loop),
-      temperature_pi_(cfg.temperature_loop) {
+      : cfg_(cfg),
+        vacuum_(cfg.vacuum),
+        thermal_(cfg.thermal),
+        mfc_(cfg.mfc),
+        rf_(cfg.rf),
+        rate_(cfg.rate),
+        pump_(cfg.pump),
+        integrator_(cfg.rate.radial_zones),
+        pressure_pi_(cfg.pressure_loop),
+        temperature_pi_(cfg.temperature_loop) {
     if (!fabsim::is_valid_identifier(cfg_.equipment_id)) {
         bad_arg("equipment_id '" + cfg_.equipment_id + "' is not a valid schema identifier");
     }
@@ -212,55 +212,115 @@ void Chamber::build_sensors(const fabsim::Rng& rng) {
 
     // Capacitance manometer: percent-of-reading noise dominates, with a small
     // absolute floor.
-    s = {}; s.name = "chamber_pressure"; s.unit = "Pa";
-    s.noise_abs = 2.0e-3; s.noise_rel = 0.004; s.resolution = 1.0e-3;
-    s.sample_interval_s = 0.1; add(s);
+    s = {};
+    s.name = "chamber_pressure";
+    s.unit = "Pa";
+    s.noise_abs = 2.0e-3;
+    s.noise_rel = 0.004;
+    s.resolution = 1.0e-3;
+    s.sample_interval_s = 0.1;
+    add(s);
 
-    s = {}; s.name = "throttle_valve_position"; s.unit = "ratio";
-    s.noise_abs = 0.0015; s.resolution = 0.001; s.sample_interval_s = 0.2; add(s);
+    s = {};
+    s.name = "throttle_valve_position";
+    s.unit = "ratio";
+    s.noise_abs = 0.0015;
+    s.resolution = 0.001;
+    s.sample_interval_s = 0.2;
+    add(s);
 
-    s = {}; s.name = "gas_flow_total"; s.unit = "sccm";
-    s.noise_abs = 0.25; s.noise_rel = 0.003; s.resolution = 0.1;
-    s.sample_interval_s = 0.2; add(s);
+    s = {};
+    s.name = "gas_flow_total";
+    s.unit = "sccm";
+    s.noise_abs = 0.25;
+    s.noise_rel = 0.003;
+    s.resolution = 0.1;
+    s.sample_interval_s = 0.2;
+    add(s);
 
     // Chuck thermocouple / RTD: slow, quantized to 0.1 K.
-    s = {}; s.name = "chuck_temperature"; s.unit = "K";
-    s.noise_abs = 0.08; s.resolution = 0.1; s.sample_interval_s = 0.5; add(s);
+    s = {};
+    s.name = "chuck_temperature";
+    s.unit = "K";
+    s.noise_abs = 0.08;
+    s.resolution = 0.1;
+    s.sample_interval_s = 0.5;
+    add(s);
 
     // Wafer temperature is a VIRTUAL sensor: a production tool does not
     // measure it directly during processing. It is published because virtual
     // metrology is a real industrial practice and because downstream models
     // need it, but it is named so no one mistakes it for an instrument.
-    s = {}; s.name = "wafer_temperature_virtual"; s.unit = "K";
-    s.noise_abs = 0.4; s.resolution = 0.1; s.sample_interval_s = 0.5; add(s);
+    s = {};
+    s.name = "wafer_temperature_virtual";
+    s.unit = "K";
+    s.noise_abs = 0.4;
+    s.resolution = 0.1;
+    s.sample_interval_s = 0.5;
+    add(s);
 
     // Signed: positive is heating, negative is active chiller cooling. Named
     // for the actuator rather than for a heater, because it is both.
-    s = {}; s.name = "esc_thermal_power"; s.unit = "W";
-    s.noise_abs = 1.5; s.resolution = 1.0; s.sample_interval_s = 0.5;
-    s.clamp_non_negative = false; add(s);
+    s = {};
+    s.name = "esc_thermal_power";
+    s.unit = "W";
+    s.noise_abs = 1.5;
+    s.resolution = 1.0;
+    s.sample_interval_s = 0.5;
+    s.clamp_non_negative = false;
+    add(s);
 
-    s = {}; s.name = "rf_forward_power"; s.unit = "W";
-    s.noise_abs = 2.0; s.noise_rel = 0.002; s.resolution = 1.0;
-    s.sample_interval_s = 0.1; add(s);
+    s = {};
+    s.name = "rf_forward_power";
+    s.unit = "W";
+    s.noise_abs = 2.0;
+    s.noise_rel = 0.002;
+    s.resolution = 1.0;
+    s.sample_interval_s = 0.1;
+    add(s);
 
-    s = {}; s.name = "rf_reflected_power"; s.unit = "W";
-    s.noise_abs = 0.8; s.noise_rel = 0.01; s.resolution = 0.5;
-    s.sample_interval_s = 0.1; add(s);
+    s = {};
+    s.name = "rf_reflected_power";
+    s.unit = "W";
+    s.noise_abs = 0.8;
+    s.noise_rel = 0.01;
+    s.resolution = 0.5;
+    s.sample_interval_s = 0.1;
+    add(s);
 
-    s = {}; s.name = "he_backside_pressure"; s.unit = "Pa";
-    s.noise_abs = 6.0; s.resolution = 1.0; s.sample_interval_s = 0.5; add(s);
+    s = {};
+    s.name = "he_backside_pressure";
+    s.unit = "Pa";
+    s.noise_abs = 6.0;
+    s.resolution = 1.0;
+    s.sample_interval_s = 0.5;
+    add(s);
 
-    s = {}; s.name = "pump_vibration_rms"; s.unit = "m_s2";
-    s.noise_abs = 0.02; s.noise_rel = 0.03; s.resolution = 0.01;
-    s.sample_interval_s = 1.0; add(s);
+    s = {};
+    s.name = "pump_vibration_rms";
+    s.unit = "m_s2";
+    s.noise_abs = 0.02;
+    s.noise_rel = 0.03;
+    s.resolution = 0.01;
+    s.sample_interval_s = 1.0;
+    add(s);
 
-    s = {}; s.name = "pump_rotor_speed"; s.unit = "rpm";
-    s.noise_abs = 8.0; s.resolution = 1.0; s.sample_interval_s = 1.0; add(s);
+    s = {};
+    s.name = "pump_rotor_speed";
+    s.unit = "rpm";
+    s.noise_abs = 8.0;
+    s.resolution = 1.0;
+    s.sample_interval_s = 1.0;
+    add(s);
 
-    s = {}; s.name = "pump_motor_current"; s.unit = "A";
-    s.noise_abs = 0.01; s.noise_rel = 0.005; s.resolution = 0.01;
-    s.sample_interval_s = 1.0; add(s);
+    s = {};
+    s.name = "pump_motor_current";
+    s.unit = "A";
+    s.noise_abs = 0.01;
+    s.noise_rel = 0.005;
+    s.resolution = 0.01;
+    s.sample_interval_s = 1.0;
+    add(s);
 
     if (sensors_.size() != kSensorCount) {
         bad_arg("sensor table size does not match the SensorIndex enum");
@@ -407,9 +467,8 @@ void Chamber::apply_faults(double sim_time_s, const FaultInjector& faults) {
         const double bias =
             faults.applied_to_target(FaultKind::SensorDegradation, id, sensor.name(), sim_time_s);
         if (bias != 0.0) {
-            sensor.set_degradation(1.0 + 2.0 * std::fabs(bias) /
-                                             std::max(1e-9, std::fabs(bias) + 1.0),
-                                   bias);
+            sensor.set_degradation(
+                1.0 + 2.0 * std::fabs(bias) / std::max(1e-9, std::fabs(bias) + 1.0), bias);
         } else {
             sensor.set_degradation(1.0, 0.0);
         }
@@ -501,8 +560,8 @@ void Chamber::step(double dt_s, double sim_time_s, const FaultInjector& faults) 
 void Chamber::hold_idle_temperature(double dt_s) {
     // No wafer, so no backside helium and no plasma load: the only path is
     // heater against coolant.
-    heater_power_w_ = temperature_pi_.update(cfg_.idle_chuck_setpoint_k,
-                                             thermal_.chuck_temperature_k(), dt_s);
+    heater_power_w_ =
+        temperature_pi_.update(cfg_.idle_chuck_setpoint_k, thermal_.chuck_temperature_k(), dt_s);
     thermal_.step(dt_s, heater_power_w_, 0.0, 0.0);
 }
 
@@ -518,15 +577,15 @@ void Chamber::advance_recipe(double dt_s) {
     if (throttle_oscillation_amplitude_ > 0.0) {
         throttle_oscillation_phase_s_ += dt_s;
         const double omega = 2.0 * 3.14159265358979323846 / throttle_oscillation_period_s_;
-        valve_cmd += throttle_oscillation_amplitude_ *
-                     std::sin(omega * throttle_oscillation_phase_s_);
+        valve_cmd +=
+            throttle_oscillation_amplitude_ * std::sin(omega * throttle_oscillation_phase_s_);
         valve_cmd = std::clamp(valve_cmd, 0.0, 1.0);
     }
     valve_position_ = valve_cmd;
 
     // --- temperature loop: heater power ----------------------------------
-    heater_power_w_ = temperature_pi_.update(step.chuck_setpoint_k,
-                                             thermal_.chuck_temperature_k(), dt_s);
+    heater_power_w_ =
+        temperature_pi_.update(step.chuck_setpoint_k, thermal_.chuck_temperature_k(), dt_s);
 
     // --- integrate the plant ---------------------------------------------
     mfc_.step(dt_s);
@@ -552,8 +611,7 @@ void Chamber::advance_recipe(double dt_s) {
             step_stabilized_ = false;
             outcome_.stabilization_timeout = true;
             LOG_WARN(kComponent, "recipe step proceeded without stabilizing",
-                     fabsim::field("chamber", cfg_.equipment_id),
-                     fabsim::field("step", step.name),
+                     fabsim::field("chamber", cfg_.equipment_id), fabsim::field("step", step.name),
                      fabsim::field("pressure_error_pa", pressure_pi_.last_error()),
                      fabsim::field("chuck_error_k",
                                    thermal_.chuck_temperature_k() - step.chuck_setpoint_k));
@@ -564,8 +622,7 @@ void Chamber::advance_recipe(double dt_s) {
     // --- processing: accumulate material ---------------------------------
     step_elapsed_s_ += dt_s;
     if (step.plasma_on) {
-        const RateProfile p = rate_.profile(thermal_.wafer_temperature_k(),
-                                            rf_.delivered_power_w(),
+        const RateProfile p = rate_.profile(thermal_.wafer_temperature_k(), rf_.delivered_power_w(),
                                             mfc_.delivered_flow_sccm(), vacuum_.pressure_pa());
         integrator_.accumulate(p, dt_s);
     }
