@@ -455,6 +455,27 @@ real against its own equipment on the shared bus, not by claiming
 authority over `ClusterTool`'s transport choreography it was never built
 to have.
 
+### Unified dashboard ⚠️ (3 of 8 views)
+
+Built in Phase 7. `dashboard/backend/` is FastAPI serving real data: `POST
+/api/runs` starts a genuine `fabtwin_sim` subprocess (`app/runs.py`,
+`RunManager`); `WS /api/runs/{id}/stream` tails that run's real NDJSON log
+live, one message per event, as the simulator writes it; `GET/POST
+/api/benchmarks` reads and records real measured history
+(`app/benchmarks.py` imports `scripts/record_benchmark.py`'s own
+`regressions()` function directly, so the CLI and the API can never
+disagree about what counts as a regression). `dashboard/frontend/` is
+React + TypeScript (Vite): three of the eight views ROADMAP.md names are
+wired to that live data (Overview, Digital Twin, Benchmarks); the other
+five are not in the nav bar at all and resolve to an explicit "not built
+yet" page rather than a disguised stub, per this project's own rule that
+an unimplemented control is absent, not decorative.
+
+A real environment finding from building it: Vite's default file watcher
+does not reliably see changes written through the Windows filesystem path
+to a file on this WSL2 VM's Windows-mounted drive (`/mnt/c/...`) — fixed
+with polling (`dashboard/frontend/vite.config.ts`).
+
 ---
 
 ## Build architecture

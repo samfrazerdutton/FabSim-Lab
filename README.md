@@ -25,11 +25,13 @@ builds, executes and has tests that pass.
 | 5 | **FabCrypt** — encrypted analytics (CKKS) | ✅ **working** | Genuine CKKS cross-facility aggregation via OpenFHE (CPU, `OPENFHE_GPU=0` forced), honest-but-curious threat model, demonstrated end to end against real WaferVision defect statistics (measured error ~1e-11, see below). 4 test suites. |
 | — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus/SHA-256. 6 test suites. |
 | — | **Unified integration** (Phase 6) | ✅ **working** | One process, one event bus, one combined log: two simulated facilities (FabTwin + WaferVision each) plus a real FabControl-driven qualification chamber, then FabPredict (per facility) and FabCrypt (straight from the combined log) as a single command, `scripts/integrated_demo.sh`. See below. |
-| — | Unified dashboard | 🔲 **not started** | — |
+| — | **Unified dashboard** | ⚠️ **partially working** | FastAPI backend (real runs, real WebSocket telemetry, real benchmark history) and a React + TypeScript frontend with 3 of 8 named views wired to live data; the other 5 are honestly absent, not faked. See below. |
 | — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
 
-**Total: 22 test suites, 327 cases, 0 failures.** Verify with
-`scripts/run_tests.sh`.
+**Total: 22 C++ test suites, 327 cases, 0 failures.** Verify with
+`scripts/run_tests.sh`. Python test suites live outside that C++-only tally:
+FabPredict's own 7 suites / 44 test methods, and the dashboard backend's 16
+test cases (`dashboard/backend/README.md`).
 
 The sections below describe the whole intended platform, with the status of
 each part marked. See [`ROADMAP.md`](ROADMAP.md) for the plan and
@@ -100,7 +102,7 @@ flowchart TB
     VISION["<b>WaferVision ✅</b><br/>CPU done · CUDA not yet<br/>defect detection"]
     PREDICT["<b>FabPredict ✅</b><br/>5 staged detectors<br/>health scoring"]
     CRYPT["<b>FabCrypt ✅</b><br/>CKKS aggregate<br/>across facilities"]
-    DASH["dashboard 🔲"]
+    DASH["dashboard ⚠️<br/>3 of 8 views"]
 
     SCHEMA -.->|validates| CORE
     CORE --> twin
@@ -410,6 +412,42 @@ wiring remains a separately-tracked, deliberately deferred decision (see
 `NEXT_SESSION.md`), not something this phase's "FabControl coordinates"
 needed to resolve to be real.
 
+### 7. Unified dashboard ⚠️ (3 of 8 views)
+
+A FastAPI backend (`dashboard/backend/`) serving real data — no mock mode
+anywhere: `POST /api/runs` starts a real `fabtwin_sim` subprocess, `WS
+/api/runs/{id}/stream` tails its real NDJSON log live as it's written,
+`GET/POST /api/benchmarks` reads and records real measured history
+(`scripts/record_benchmark.py`: the full C++ test suite's wall time plus a
+FabTwin run's throughput and peak RSS under `/usr/bin/time -v`) — and a
+React + TypeScript frontend (`dashboard/frontend/`) talking to it.
+
+Three of the eight views ROADMAP.md's Phase 7 names are built: **Overview**
+(configs, start a run, past runs), **Digital Twin** (a live WebSocket chart
+of chamber pressure plus a sensor snapshot table, verified against a real
+418-event run), and **Benchmarks** (history table, regression warnings, a
+button that triggers a real new measurement). The other five — Wafer
+Inspection, Predictive Maintenance, Equipment Control, Encrypted Analytics,
+System Health — are not built, and are not disguised as working: they are
+absent from the nav bar entirely, and navigating to one of their paths
+directly shows an honest "not built yet" page rather than a broken link or
+a fake control. Verified end to end with a headless browser: started a
+real run, watched it stream live to completion, recorded a real benchmark,
+loaded the placeholder — zero console errors.
+
+**GPU kernel optimization** (the other half of Phase 7's "optimization and
+dashboard" scope) is explicitly not attempted: it needs real CUDA kernels
+to measure a genuine before/after against, and WaferVision's CUDA kernels
+do not exist yet (§2 above) — this project's rule against claiming GPU
+acceleration without kernels that actually execute applies here too.
+Benchmark history with regression detection and memory profiling, the
+scope line's other two items, are real and built.
+
+A real environment finding from building this: Vite's default file watcher
+does not reliably see changes written through the Windows filesystem path
+to a file on this WSL2 VM's Windows-mounted drive — confirmed directly,
+and worked around with polling (`dashboard/frontend/vite.config.ts`).
+
 ---
 
 ## Technology stack
@@ -423,7 +461,7 @@ needed to resolve to be real.
 | Differential oracle | **Rust** (FabControl's state machine, re-implemented independently) | catches transcription errors a single implementation's own tests cannot; never linked, links into nothing |
 | ML / analysis | **Python 3.11+**, numpy | FabPredict's detectors, including a from-scratch isolation forest (ADR 0005) |
 | Cryptography | **CKKS** via OpenFHE 1.5.1 (CPU) | real homomorphic arithmetic, never substituted; GPU-Resident-Library surveyed read-only (see FabCrypt above) |
-| Dashboard | **React + TypeScript + FastAPI** (planned) | |
+| Dashboard | **React + TypeScript + FastAPI** | real REST + WebSocket backend, 3 of 8 views wired (§7) |
 | C++ dependencies | **none** | [ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md) |
 
 The no-dependency rule is a real constraint with a real cost — roughly 1,100
@@ -525,8 +563,10 @@ docs/
   DESIGN_DECISIONS/  numbered ADRs
 scripts/             build.sh, run_tests.sh, demo.sh, compare_runs.py,
                      integrated_demo.sh, split_integrated_log.py
-dashboard/           🔲 scaffolded, empty
-benchmarks/          🔲 scaffolded, empty
+dashboard/           ⚠️ backend real (FastAPI); frontend 3 of 8 views wired
+  backend/           app/{main,runs,benchmarks}.py + tests/
+  frontend/          React + TypeScript (Vite)
+benchmarks/          history.jsonl -- gitignored, measured local history (scripts/record_benchmark.py)
 ```
 
 ---
@@ -597,8 +637,9 @@ one corrupted field is detected and the test exits non-zero.
 
 ## Known limitations
 
-* **No GPU-Resident-Library-backed FabCrypt backend, no unified dashboard.**
-  The status table above is the authority.
+* **No GPU-Resident-Library-backed FabCrypt backend; 5 of the dashboard's 8
+  named views are not built; no GPU kernel optimization (no CUDA kernels
+  exist yet to optimize).** The status table above is the authority.
 * `ClusterTool`'s own scheduler is not rewired through FabControl's command
   surface — a deliberately scoped, separately-tracked decision (see
   `NEXT_SESSION.md`), not a gap this phase's unified pipeline needed to
@@ -623,12 +664,13 @@ one corrupted field is detected and the test exits non-zero.
 [`NEXT_SESSION.md`](NEXT_SESSION.md) records exactly where work stopped, what
 was verified, and the next concrete tasks.
 
-Near term, in order: optimization and benchmark history → unified dashboard
-→ release audit. WaferVision's CUDA kernels (the CPU path is done and
-tested; GPU acceleration is the open part) remain an open, scoped item
-alongside them. FabControl, WaferVision's CPU path, FabPredict, FabCrypt's
-CKKS (CPU) backend, and the unified multi-facility integration are all
-done.
+Near term, in order: the remaining 5 of 8 dashboard views → release audit.
+WaferVision's CUDA kernels (the CPU path is done and tested; GPU
+acceleration is the open part, and a prerequisite for genuine GPU kernel
+optimization numbers) remain an open, scoped item alongside them.
+FabControl, WaferVision's CPU path, FabPredict, FabCrypt's CKKS (CPU)
+backend, the unified multi-facility integration, and the dashboard's
+backend plus its first 3 views are all done.
 
 ## Contributing & security
 

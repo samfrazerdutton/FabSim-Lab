@@ -20,11 +20,15 @@ requires-python = ">=3.11"
 authors = [{ name = "Sam Frazer-Dutton" }]
 
 # numpy added for FabPredict (Phase 4): its detectors need vectorized math
-# and FabPredict's isolation forest needs an ndarray to split on, and
-# nothing before this phase needed a runtime dependency at all. The
-# dashboard backend (Phase 7) will add fastapi and uvicorn.
+# and FabPredict's isolation forest needs an ndarray to split on. fastapi and
+# uvicorn added for the dashboard backend (Phase 7): it serves real data
+# (live WebSocket telemetry tailed from an actual simulator subprocess, REST
+# history read from real manifests) rather than reimplementing an HTTP
+# server from sockets.
 dependencies = [
     "numpy==2.4.4",
+    "fastapi==0.135.1",
+    "uvicorn==0.41.0",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +38,8 @@ dev = [
     "jsonschema==4.23.0",
     "ruff==0.8.4",
     "mypy==1.14.0",
+    # httpx: only fastapi.testclient.TestClient needs it, never the running server.
+    "httpx==0.28.1",
 ]
 
 [project.urls]
@@ -46,7 +52,14 @@ Repository = "https://github.com/samfrazerdutton/FabSim-Lab"
 line-length = 100
 target-version = "py311"
 # Only directories that actually contain Python. The C++ tree has none.
-src = ["scripts", "tests", "projects/fabpredict/src", "projects/fabpredict/tests"]
+src = [
+    "scripts",
+    "tests",
+    "projects/fabpredict/src",
+    "projects/fabpredict/tests",
+    "dashboard/backend/app",
+    "dashboard/backend/tests",
+]
 exclude = ["build", "build-*", "runs", ".venv"]
 
 [tool.ruff.lint]
@@ -86,7 +99,14 @@ indent-style = "space"
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.11"
-files = ["scripts", "tests", "projects/fabpredict/src", "projects/fabpredict/tests"]
+files = [
+    "scripts",
+    "tests",
+    "projects/fabpredict/src",
+    "projects/fabpredict/tests",
+    "dashboard/backend/app",
+    "dashboard/backend/tests",
+]
 exclude = ["build", "build-.*", "runs"]
 mypy_path = "projects/fabpredict/src"
 

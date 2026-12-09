@@ -31,7 +31,8 @@ scripts/build.sh && scripts/run_tests.sh && scripts/demo.sh
 | CUDA paths (WaferVision, FabCrypt GPU backend) | CUDA 11.8+ with `nvcc`, an NVIDIA GPU of compute capability 7.0+ | detected; the build succeeds CPU-only and **nothing claims GPU results** |
 | FabCrypt CPU backend | OpenFHE | FabCrypt will not build; the rest of the repository does |
 | Formatting check | `clang-format==19.1.7` (pinned, from PyPI) | `scripts/format.sh` says what is missing and how to get it |
-| Dashboard | Node 20+, Python 3.11+ | not built |
+| Dashboard frontend | Node 20+ (confirmed: v22.22.1 / npm 10.9.4 in the reference environment) | `npm install`/`npm run dev` fail; the backend and the rest of the repository are unaffected |
+| Dashboard backend | `fastapi==0.135.1`, `uvicorn==0.41.0` | `scripts/ci_local.sh` SKIPs the dashboard backend test check with a reason; nothing else depends on it |
 
 Nothing optional is required by anything non-optional. The repository builds,
 tests and demonstrates with a compiler and CMake alone.

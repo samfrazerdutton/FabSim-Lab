@@ -19,6 +19,8 @@ estimated, extrapolated or projected.
 | FabCrypt CKKS approximation error (encrypt → add → decrypt) | ✅ measured (below); encrypt/add/decrypt wall-clock timing not yet benchmarked |
 | FabCrypt CPU versus GPU backend | ⬜ **pending** — no GPU-Resident-Library-backed `CkksBackend` yet (ADR 0006) |
 | Event serialization throughput | ⬜ pending |
+| Benchmark history with regression detection | ✅ built (`scripts/record_benchmark.py`, see "Benchmark history" below) |
+| GPU kernel optimization, before/after | ⬜ **pending** — no CUDA kernels exist yet to optimize |
 
 **Pending means pending.** A benchmark that cannot run on available hardware is
 listed as pending and left empty; it is never filled with a plausible-looking
@@ -93,10 +95,24 @@ a claim, not a measurement.
 
 ### Benchmark history
 
-Once the harness exists, each benchmark run appends a JSON record to
-`benchmarks/history/` keyed by git commit, so a performance regression is
-visible as a diff rather than as a vague recollection. The format will include
-every metadata field in the table above.
+Built in Phase 7: `scripts/record_benchmark.py` measures, on each real
+invocation, the full C++ test suite's wall time (`scripts/run_tests.sh`)
+and one FabTwin run's throughput and peak resident set size (under
+`/usr/bin/time -v`), and appends one JSON line (not a directory keyed by
+commit, as earlier planned here — NDJSON is this project's existing
+convention everywhere else, so `benchmarks/history.jsonl` follows it) to
+`benchmarks/history.jsonl`, including the git commit as one field. A
+regression is flagged — printed by the script, and surfaced in the
+dashboard's Benchmarks view (`dashboard/backend/app/benchmarks.py`, which
+imports the script's own `regressions()` function so the two can never
+disagree) — when a metric moves against its own trailing median by more
+than a threshold (test-suite wall time or peak RSS up 20%, throughput down
+10%), and only once at least 3 prior entries exist to form that baseline.
+The file itself is gitignored: these numbers are machine-specific (see
+"Reference environment" throughout this document), so the committed,
+representative record stays this document's own measured tables; the
+JSONL file is for this machine's own regression tracking across runs, not
+a portable history.
 
 ---
 

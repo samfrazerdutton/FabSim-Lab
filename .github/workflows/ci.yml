@@ -231,21 +231,30 @@ jobs:
           python-version: '3.12'
 
       - name: Install the tools
-        run: python -m pip install --disable-pip-version-check ruff==0.8.4 mypy==1.14.0 numpy==2.4.4
+        run: |
+          python -m pip install --disable-pip-version-check ruff==0.8.4 mypy==1.14.0 numpy==2.4.4 \
+              fastapi==0.135.1 uvicorn==0.41.0 httpx==0.28.1
 
       - name: ruff
-        run: ruff check scripts tests projects/fabpredict
+        run: ruff check scripts tests projects/fabpredict dashboard/backend
 
       - name: ruff format
-        run: ruff format --check scripts tests projects/fabpredict
+        run: ruff format --check scripts tests projects/fabpredict dashboard/backend
 
       - name: mypy
-        run: mypy --ignore-missing-imports scripts tests projects/fabpredict/src projects/fabpredict/tests
+        run: |
+          mypy --ignore-missing-imports scripts tests projects/fabpredict/src \
+              projects/fabpredict/tests dashboard/backend/app dashboard/backend/tests
 
       - name: FabPredict unit tests
         run: python -m unittest discover -s projects/fabpredict/tests -p "test_*.py"
         env:
           PYTHONPATH: projects/fabpredict/src
+
+      - name: Dashboard backend unit tests
+        run: python -m unittest discover -s dashboard/backend/tests -p "test_*.py"
+        env:
+          PYTHONPATH: dashboard/backend
 
   # ---------------------------------------------------------------------------
   # FabControl's state machine is implemented twice, independently (C++

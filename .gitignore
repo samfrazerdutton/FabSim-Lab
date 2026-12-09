@@ -39,6 +39,11 @@ dashboard/.vite/
 # Generated run output (large, reproducible)
 runs/
 out/
+# Measured benchmark history is machine-specific (hardware, load); the
+# curated, representative numbers with real methodology live in
+# docs/BENCHMARKS.md instead. Regression detection only ever compares
+# entries from the same machine, so this not being committed costs nothing.
+benchmarks/history.jsonl
 *.ndjson
 !datasets/examples/*.ndjson
 !datasets/examples/*.manifest.json

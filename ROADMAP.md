@@ -17,7 +17,7 @@ this is the plan.
 | **4** | FabPredict: telemetry ingestion, staged anomaly detection, evaluation | ✅ |
 | **5** | FabCrypt: CKKS backend interface, encrypted aggregation, measurements | ✅ **done** |
 | **6** | Unified integration: one end-to-end pipeline across all five | ✅ **done** |
-| **7** | Optimization, dashboard, benchmark history, regression suite | ⬜ |
+| **7** | Optimization, dashboard, benchmark history, regression suite | ⚠️ **3 of 8 views** |
 | **8** | Release audit: verify every documented command, tag a stable version | ⬜ |
 
 ---
@@ -356,18 +356,58 @@ together in one process on one combined log, and FabPredict and FabCrypt
 both produce real, schema-valid results from that one run across multiple
 facilities — true as of this phase closing.
 
-## Phase 7 — optimization and dashboard ⬜
+## Phase 7 — optimization and dashboard ⚠️ (3 of 8 views)
 
-React + TypeScript frontend, FastAPI backend, WebSocket telemetry, REST for
-configuration and history. Eight views: overview, digital twin, wafer
-inspection, predictive maintenance, equipment control, encrypted analytics,
-benchmarks, system health.
+React + TypeScript frontend (`dashboard/frontend/`), FastAPI backend
+(`dashboard/backend/`), WebSocket telemetry, REST for configuration and
+history. Every endpoint is real: `POST /api/runs` starts a genuine
+`fabtwin_sim` subprocess; `WS /api/runs/{id}/stream` tails its real NDJSON
+log live, one message per event, as the simulator writes it — verified
+against a real run that streamed 418 events to completion; `GET/POST
+/api/benchmarks` reads and records real measured history
+(`scripts/record_benchmark.py`).
 
-Every element wired to real backend behaviour. **No fake buttons, no hardcoded
-success messages.** An unimplemented control is absent, not decorative.
+Three of the eight named views are built and wired to that live data:
+**Overview** (configs, start a run, past runs), **Digital Twin** (a live
+WebSocket chart of chamber pressure plus a sensor snapshot table),
+**Benchmarks** (history table, regression warnings, a button that
+triggers a real measurement). The other five — wafer inspection,
+predictive maintenance, equipment control, encrypted analytics, system
+health — are not built.
 
-Also: benchmark history with regression detection, GPU kernel optimization with
-before/after measurements, and memory profiling.
+**Every element wired to real backend behaviour. No fake buttons, no hardcoded
+success messages.** An unimplemented control is absent, not decorative —
+the five unbuilt views are not in the nav bar at all, and navigating to
+one of their paths directly shows an honest "not built yet" page rather
+than a broken link or a disabled-looking stub.
+
+Benchmark history with regression detection and memory profiling: done
+(`scripts/record_benchmark.py` measures the full C++ test suite's wall
+time plus a FabTwin run's throughput and peak RSS under `/usr/bin/time
+-v`; regressions are flagged against the trailing median of prior
+entries). GPU kernel optimization with before/after measurements: **not
+attempted** — it needs real CUDA kernels to measure a genuine before/after
+against, and WaferVision's CUDA kernels do not exist yet (Phase 3's own
+status); claiming one without the other would be exactly the kind of
+unearned GPU claim this project's own rule forbids.
+
+A real environment finding from building the frontend: Vite's default
+file watcher does not reliably see changes written through the Windows
+filesystem path to a file on this WSL2 VM's Windows-mounted drive —
+confirmed directly (an edit did not trigger hot-reload until the dev
+server was restarted), worked around with polling
+(`dashboard/frontend/vite.config.ts`).
+
+**Not done:** the other 5 dashboard views; GPU kernel optimization; a
+frontend automated test suite (the backend has one, 16 cases; the
+frontend was verified with a real headless-browser pass instead, not
+checked into CI).
+
+**Done when** a reviewer can start a real simulation from the dashboard,
+watch it stream live, and see real benchmark history with regression
+detection — true for 3 of 8 views as of this phase closing, with the
+remaining 5 and GPU optimization explicitly listed as not done rather than
+silently skipped.
 
 ## Phase 8 — release ⬜
 

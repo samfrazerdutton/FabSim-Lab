@@ -139,12 +139,46 @@ Fixed by the schema, and worth restating here so the design cannot drift:
 
 | Absent | Why |
 |---|---|
-| Any network listener | nothing in the repository opens a socket |
 | Any equipment protocol | see the boundary statement above |
-| Authentication or authorization | there is no service and no multi-user surface |
 | Encryption at rest | run logs are simulated data with no sensitive content |
 | A sandbox for configuration files | a config is code you chose to run; treat an untrusted one as you would an untrusted script |
 
-The dashboard (Phase 7) will introduce the project's first network surface. It
-will bind to localhost by default, and its threat model will be written before
-it is built rather than after.
+## Threat model for the dashboard
+
+The dashboard (Phase 7, `dashboard/`) is the project's first network
+surface: a FastAPI backend (default `127.0.0.1:8000`) and a Vite dev
+server (default `localhost:5173`) that talks to it. Written for a single
+developer running both on their own machine — **not designed, and not
+hardened, for exposure beyond localhost or a trusted local network.**
+Binding either to a public interface is a misuse this threat model does
+not cover.
+
+* **No authentication.** There is no login and no user concept. Anyone who
+  can reach the backend's port can start a real simulation subprocess or
+  trigger a real benchmark measurement. This is acceptable only because
+  the intended deployment is one developer, one machine, localhost only.
+* **CORS is an explicit localhost allowlist**
+  (`dashboard/backend/app/main.py`), not a wildcard — but CORS protects
+  browsers from cross-origin pages, not the API from a direct request from
+  anywhere else that can reach the port.
+* **`POST /api/runs` executes a real subprocess** (`build/bin/fabtwin_sim`)
+  built from caller-supplied input (a config name, override key/value
+  pairs). The real mitigations, not just intentions: the config name must
+  match `^[A-Za-z0-9_.-]+\.json$` *and* resolve (after `Path.resolve()`) to
+  a file whose parent is exactly `projects/fabtwin/config/` — rejecting
+  `../../../etc/passwd` and any symlink escape, not just a naive substring
+  check. Override keys must match `^[A-Za-z0-9_.]+$`. Every subprocess call
+  passes an argv list to `subprocess.Popen`/`subprocess.run`, **never**
+  `shell=True` and never a string a shell would re-interpret — so even a
+  value containing shell metacharacters cannot escape its own argument.
+  Verified directly: `dashboard/backend/tests/test_runs.py` asserts a path
+  traversal attempt and a malformed override are both refused with 400,
+  not executed.
+* **No rate limiting, no request size limits beyond FastAPI's own
+  defaults, no audit log of who started what.** Fine for one trusted local
+  user; would need addressing before any wider exposure.
+
+| Absent (dashboard-specific) | Why |
+|---|---|
+| Authentication or authorization | single-user local tool, not a multi-user service |
+| TLS | localhost-only traffic; nothing here claims to be deployment-hardened |

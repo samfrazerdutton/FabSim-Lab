@@ -8,15 +8,19 @@ broken, and what to do next.
 
 ## 1. Current phase
 
-**Phase 6 (unified integration) complete.** Phase 7 (optimization and
-dashboard) is next. See [`ROADMAP.md`](ROADMAP.md).
+**Phase 7 (optimization and dashboard) partially complete: 3 of 8 dashboard
+views, benchmark history with regression detection, memory profiling.**
+GPU kernel optimization is explicitly not attempted (no CUDA kernels exist
+yet). The remaining 5 dashboard views are the next concrete task. See
+[`ROADMAP.md`](ROADMAP.md).
 
 ## 2. Current commit
 
-Run `git log --oneline -7` to confirm. At the time of writing:
+Run `git log --oneline -8` to confirm. At the time of writing:
 
 ```
-<pending>  Phase 6: unified integration -- one process, one event bus, one run
+<pending>  Phase 7: dashboard (FastAPI + React/TS, 3 of 8 views) and benchmark history
+a8224a3    Phase 6: unified integration -- one process, one event bus, one run
 e33b2fe    Phase 5: FabCrypt cross-facility encrypted analytics (CKKS, OpenFHE CPU backend)
 507b574    Phase 4: FabPredict staged detectors (static threshold through isolation forest and multivariate residual)
 ac74eb4    Phase 3: WaferVision inspection pipeline (CPU path) + envelope producer field
@@ -29,265 +33,256 @@ Working tree clean, nothing pushed to a remote yet (see §10).
 
 ## 3. Completed functionality
 
-### Shared foundation, FabTwin, FabControl, WaferVision, FabPredict, FabCrypt — working
+### Shared foundation through Phase 6 — working
 
-Unchanged in substance this phase except for one small, additive extension
-to `fabcrypt_demo` (below). See previous handovers (`git log -p` on this
-file) for their detail.
+Unchanged in substance this phase; no C++ was touched at all (Phase 7 is
+pure Python backend + TypeScript frontend). See previous handovers
+(`git log -p` on this file) for their detail.
 
-### Unified integration — working
+### Dashboard backend — working (`dashboard/backend/`)
 
-* **`projects/integration/`**: no new library, one demonstration binary
-  (`fabsim_unified_demo`), the same pattern `wafervision_demo` and
-  `fabcontrol_demo` already use for their own narrower integrations, just
-  composing more at once: `fabtwin_core` + `wafervision_core` +
-  `fabcontrol_core`.
-* Runs **two simulated facilities** (`FAB-A`, `FAB-B`, same base config,
-  different `facility_id`/`run.seed`/`lot.id` via `fabsim::Config::apply_override`),
-  each a full **multi-chamber** FabTwin `ClusterTool` lot with WaferVision
-  inspecting every wafer through the real `InspectionHook` seam — plus one
-  real, trimmed **FabControl** scenario (a genuine interlocked refusal, a
-  genuine accepted initialization, a genuine completed recipe) against its
-  own qualification chamber — all publishing onto **one shared `EventBus`**,
-  writing **one combined NDJSON log** and **one combined JSON manifest**.
-* **`scripts/integrated_demo.sh`**: the single command. Runs
-  `fabsim_unified_demo`, then FabPredict (per facility — see the
-  correctness note below), then FabCrypt (straight from the combined log),
-  then validates every event this run produced against the shipped
-  schemas.
-* **`scripts/split_integrated_log.py`** (new Python, the only new Python
-  this phase): filters the one combined log and manifest back into a
-  per-facility view. Exists because FabPredict's ground-truth matching
-  keys on `equipment_id` alone, not `(facility_id, equipment_id)` — and
-  this demo's two facilities reuse the same chamber-naming convention
-  (`ETCH-01`, `ETCH-02`, ...), so scoring the combined log as one run would
-  be a real cross-facility correctness bug, not a cosmetic one. A pure,
-  lossless filter, not a transformation.
-* **`fabcrypt_demo --combined-log <file>`** (new, additive; `--facility-log`
-  still works exactly as before — verified, not assumed): scans one file
-  once for every distinct `facility_id`'s last `defect.statistics` event,
-  the multi-facility counterpart of the existing `--facility-log` path. No
-  ambiguity risk the way FabPredict has, because FabCrypt keys on
-  `facility_id`, which the combined log never leaves unclear.
-* Real measured output, two facilities, the `faults_demo.json` fault
-  schedule (lot size overridden to 6 wafers per facility for a fast
-  combined run — see §4):
+* FastAPI app serving real data, no mock mode anywhere:
+  * `GET /api/health` — whether `build/bin/fabtwin_sim` is actually built.
+  * `GET /api/configs` — the real `projects/fabtwin/config/*.json` files.
+  * `POST /api/runs` — starts a **real** `fabtwin_sim` subprocess
+    (`RunManager` in `app/runs.py`), tracked by a background thread that
+    waits on the real process and updates state from its real exit code.
+  * `GET /api/runs`, `GET /api/runs/{id}` — status, and the real manifest
+    summary once a run finishes.
+  * `WS /api/runs/{id}/stream` — tails that run's real NDJSON file live
+    (genuine `tail -f` semantics: reads whatever is flushed so far, polls
+    every 0.2s, sends a final `done` message once the process has exited
+    *and* every byte has been drained), not a replay of a fixture.
+  * `GET /api/benchmarks`, `POST /api/benchmarks/record` — real measured
+    history and a real new measurement (see below).
+* **Real input validation**, not just hygiene: `config` must match
+  `^[A-Za-z0-9_.-]+\.json$` *and* resolve to a file whose parent is
+  exactly `projects/fabtwin/config/` (rejects `../../../etc/passwd` and a
+  symlink escape, not just a substring check); override keys must match
+  `^[A-Za-z0-9_.]+$`. Every subprocess call passes an argv list, never
+  `shell=True`. Verified directly: path traversal, an unknown config, and
+  a malformed override all return 400 in `test_runs.py`.
+* 16 test cases (`dashboard/backend/tests/`), all passing. Two need the
+  C++ build (`FABTWIN_SIM.exists()`) and are skipped with a clear reason
+  otherwise, the same convention `projects/fabpredict`'s own tests use.
+* `scripts/ci_local.sh` and `.github/workflows/ci.yml`'s `python-lint` job
+  both now also cover `dashboard/backend` (ruff, ruff format, mypy, and a
+  new "dashboard backend unit tests" check, SKIPped with a reason if
+  `fastapi`/`uvicorn`/`httpx` are not importable).
 
-  ```
-  FAB-A  wafers completed=6 inspected=6 sim_time=369.2s
-  FAB-B  wafers completed=6 inspected=6 sim_time=369.2s
-  FabControl qualification scenario: accepted=2 refused=1 completed=true
-  total events published ..... 3933
-  ```
+### Benchmark history and regression detection — working
 
-* **A real, scoped decision, investigated directly rather than assumed:
-  `ClusterTool`'s own scheduler is NOT rewired through FabControl's command
-  surface.** Read `tool.cpp` and `controller.cpp` directly to find out
-  what this would actually require: `ClusterTool` issues exactly two kinds
-  of chamber "commands" — `request_pumpdown()` once at `initialize()`, and
-  `start_recipe()` once per wafer — which map cleanly onto FabControl's
-  `CmdInitialize` and `submit_start()`. But `EquipmentController` has **no
-  concept of a robot or loadlock at all**, and never calls `request_vent()`
-  or `release_wafer()` — confirmed by grepping `controller.cpp`, not
-  assumed from the header doc, which (in `docs/ARCHITECTURE.md`'s
-  pre-existing "Integration seams" table) had been overclaiming that it
-  did. Venting and physical wafer transfer are `ClusterTool`'s own
-  transport choreography, a layer FabControl's model was never built to
-  cover. Rewiring the two command moments that DO map (pumpdown-initiate,
-  per-wafer start) through one real `EquipmentController` per chamber,
-  while leaving transport alone, is a real, bounded, legitimate next step
-  — but it touches a well-tested, deterministic scheduler (`test_fabtwin_tool`,
-  `test_fabtwin_determinism`) for a result this phase's "FabControl
-  coordinates" did not need to claim. "FabControl coordinates" is satisfied
-  here by FabControl **genuinely running**, genuinely refusing and
-  accepting real commands, and genuinely publishing into the one shared
-  log — a demonstrated fact, not a claim. Fixed the pre-existing
-  `docs/ARCHITECTURE.md` overclaim about `request_vent`/`release_wafer`
-  while here.
-* **Not done:** the `ClusterTool` ↔ FabControl command-surface wiring
-  above (still open, still worth doing, now precisely scoped rather than
-  vaguely deferred); a GPU-Resident-Library FabCrypt backend; WaferVision's
-  CUDA kernels; FabPredict regime-awareness; a consumer for
-  `maintenance.alert` or `analytics.encrypted_request` outside their own
-  producers. See [ROADMAP.md](ROADMAP.md#phase-6--unified-integration-).
+* `scripts/record_benchmark.py`: measures, on each real invocation, the
+  full C++ test suite's wall time (`scripts/run_tests.sh`) and one FabTwin
+  run's throughput plus peak resident set size under `/usr/bin/time -v`.
+  Appends one JSON line to `benchmarks/history.jsonl` (gitignored —
+  machine-specific, like `runs/`; the committed, representative numbers
+  stay in `docs/BENCHMARKS.md`'s own measured tables). Flags a regression
+  when a metric moves against its own trailing median of prior entries by
+  more than a threshold (wall time/RSS up 20%, throughput down 10%), only
+  once at least 3 prior entries exist.
+  * This is this phase's answer to ROADMAP.md's "benchmark history with
+    regression detection" **and** "memory profiling" in one tool, rather
+    than two separate ones — both were small enough, and shared enough
+    measurement plumbing, that building them together was the honest
+    simplest thing, not scope creep.
+* `dashboard/backend/app/benchmarks.py` **imports** this script's own
+  `regressions()` function directly (`sys.path` manipulation, the same
+  pattern `tests/test_schema_conformance.py` already uses for a sibling
+  module) rather than re-typing the threshold logic, so the CLI and the
+  dashboard API can never disagree about what counts as a regression.
+* Regression math has its own unit tests against synthetic history (no
+  subprocess, no build needed): stable metrics, each of the three metrics
+  regressing individually, small noise not false-positiving, and fewer
+  than 3 prior entries never flagging anything.
 
-### Tooling — working
+### Dashboard frontend — working, 3 of 8 views (`dashboard/frontend/`)
 
-* `CMakeLists.txt` (root): `integration` added to the
-  `FABSIM_CXX_PROJECTS` detection loop, between `fabcontrol` and `fabcrypt`
-  (order-independent; it depends on neither CUDA, OpenMP nor OpenFHE, so it
-  always builds).
-* `scripts/ci_local.sh`: new `FABSIM_CI_JOBS` override (see §11, carried
-  from Phase 5, now load-bearing for a second reason — see below); new
-  "integrated pipeline (Phase 6)" check (`scripts/integrated_demo.sh
-  projects/fabtwin/config/smoke.json`), skipped with a reason if
-  `fabsim_unified_demo` or `fabcrypt_demo` was not built.
+* React + TypeScript, Vite. Three views wired to live backend data:
+  * **Overview** — lists real configs, starts a real run, lists runs
+    started this session with their real summary once finished.
+  * **Digital Twin** — opens a real WebSocket per run
+    (`src/api.ts:runStreamUrl`), accumulates events, charts `chamber_pressure`
+    live (recharts) for whichever equipment actually reports it, and shows
+    a snapshot table of every equipment's latest telemetry. Key-based
+    remount (`<DigitalTwinStream key={runId} .../>`) resets per-run state
+    the way react.dev's own guide recommends, rather than resetting it
+    inside an effect.
+  * **Benchmarks** — real history table, real regression warnings, a
+    button that triggers a real new measurement (`POST
+    /api/benchmarks/record`, ~5s).
+* The other five named views (wafer inspection, predictive maintenance,
+  equipment control, encrypted analytics, system health) are **not
+  built**. Per this project's own rule ("no fake buttons ... an
+  unimplemented control is absent, not decorative"): they are not in
+  `src/components/NavBar.tsx` at all, and their routes resolve to an
+  honest `NotBuilt.tsx` placeholder, not a broken link or a disabled-
+  looking stub.
+* `npm run build` (tsc + vite build) and `npm run lint` (oxlint) both
+  clean, 0 warnings, 0 errors.
+* **Verified with a real headless browser** (Playwright, installed ad hoc
+  for this verification only — `npm install --no-save playwright`, not a
+  project dependency): started a real run from Overview, watched it
+  navigate to Digital Twin and stream 418 real events to completion with
+  zero console errors, recorded a real benchmark measurement from
+  Benchmarks, and loaded the `NotBuilt` placeholder for an unbuilt path.
+  No automated frontend test suite exists yet — this was a one-time
+  manual-but-real verification pass, not something wired into CI.
 
 ## 4. Tests executed, and their actual results
 
-`scripts/run_tests.sh` (C++, unchanged this phase — `integration` adds no
-test binary, the same choice `wafervision_demo`/`fabcontrol_demo`/
-`fabcrypt_demo` already made): **327 cases across 22 suites, 0 failures**.
+`scripts/run_tests.sh` (C++, **unchanged this phase** — Phase 7 touched no
+C++ at all): 327 cases across 22 suites, 0 failures (confirmed, not
+assumed, by actually re-running it).
 
-**`scripts/ci_local.sh` could not be run as one invocation this phase** —
-see §11's new entry: even `FABSIM_CI_JOBS=4` (which cleanly ran the full
-suite for Phase 5) was killed for low memory twice in a row once
-`integration`'s own compile and the "integrated pipeline" check's real
-multi-facility run were added to the load. Every check it would have run
-was verified individually instead, in smaller pieces that each completed
-cleanly:
+`PYTHONPATH=dashboard/backend python3 -m unittest discover -s dashboard/backend/tests -p "test_*.py"`:
 
-* `cmake -S . -B build-ci-release -DFABSIM_WERROR=ON` + `cmake --build -j 2`
-  + `ctest`: **22/22 passed**.
-* The same for `build-ci-debug`: **22/22 passed**.
-* The same for `build-ci-clang` (`CXX=clang++`): **22/22 passed**.
-* `scripts/tidy.sh projects/integration/src/main.cpp`: clean, 0 issues.
-* `scripts/tidy.sh projects/fabcrypt/src/main.cpp` (the `--combined-log`
-  addition): clean, 0 issues. (`openfhe_backend.cpp` and the rest of
-  FabCrypt were not re-checked — unchanged since Phase 5's own clean tidy
-  pass.)
-* `scripts/format.sh --check`: all 78 tracked files correctly formatted
-  (after one `scripts/format.sh` pass fixed the two new/changed `.cpp`
-  files clang-format itself flagged).
-* `python3 scripts/check_docs.py`: **OK**, 133 checks, 327/22 case count
-  confirmed consistent across every doc.
-* `python3 -m ruff check` / `ruff format --check` / `mypy`: clean, after
-  fixing 5 real `ruff` findings in the new `split_integrated_log.py`
-  (`PTH123`/`SIM115`: bare `open()` instead of `pathlib.Path.open()`) —
-  genuine findings, not false positives, fixed by switching to `Path`
-  throughout.
-* `python3 tests/test_cross_language_transitions.py`: **OK**, 41472/41472
-  C++/Rust transition-table entries agree (unrelated to this phase's
-  changes; confirms no regression).
-* `bash scripts/demo.sh smoke`: **OK** (unrelated; confirms no regression).
-* `bash scripts/integrated_demo.sh projects/fabtwin/config/smoke.json`:
-  **OK**, exit 0, every event validated (see below).
+```
+Ran 16 tests in ~4.8s
+OK
+```
 
-The real end-to-end path, the fault-injected config:
+`dashboard/frontend`: `npm run build` succeeds (630 modules transformed,
+one benign "chunk > 500kB" warning, not an error); `npm run lint` reports
+0 warnings, 0 errors.
+
+**`scripts/ci_local.sh` still cannot run as one invocation on this machine**
+(see §11's carried-forward Phase 6 finding — unresolved, not re-diagnosed
+this phase). Every check it would run that touches this phase's work was
+verified individually instead:
+
+* `ruff check scripts tests projects/fabpredict dashboard/backend`: clean.
+* `ruff format --check` (same paths): clean, after one `ruff format` pass
+  fixed a real finding in the new `scripts/record_benchmark.py`.
+* `mypy` (same paths plus `dashboard/backend/app`/`tests`): clean.
+* `python3 scripts/check_docs.py`: OK, 139 checks (up from 137 before this
+  phase's doc edits), 327/22 case count still consistent.
+* The dashboard backend's own 16 tests (above).
+
+The real end-to-end path, both halves running together (verified by a
+real headless-browser pass, not just curl):
 
 ```bash
-scripts/integrated_demo.sh projects/fabtwin/config/faults_demo.json
+# terminal 1
+cd dashboard/backend && python3 -m uvicorn app.main:app --port 8000
+# terminal 2
+cd dashboard/frontend && npm run dev
 ```
 
-```
-1. fabsim_unified_demo: FAB-A and FAB-B, 6 wafers each, completed and
-   inspected; FabControl qualification scenario accepted=2 refused=1
-   completed=true; 3933 events total.
-2. FabPredict, per facility (split_integrated_log.py first):
-   FAB-A: 256 findings across 5 detectors. FAB-B: 234 findings across 4.
-3. FabCrypt, straight from the one combined log (--combined-log):
-   worst absolute error 1.652e-12 to 2.176e-12 across two separate runs
-   (confirms, again, that CKKS error magnitude is not bit-exact
-   reproducible -- see docs/BENCHMARKS.md's existing note from Phase 5).
-4. python3 tests/test_schema_conformance.py <combined log> <fabcrypt log>
-   <both alert logs>: validated 4425 event(s), 0 failures.
-```
-
-Separately confirmed: zero fault-ground-truth-label leakage into the
-combined event stream, checked directly (every label from both facilities'
-`fault_manifest` entries searched against every line of the combined log;
-0 matches) — the same discipline `test_schema_conformance.py`'s own
-leak-check applies when it generates its own run, done manually here
-because this run's manifest has a different (nested, per-facility) shape
-than the one that checker's automatic leak-check expects.
+Real measured output from one such pass: a `smoke.json` run completed
+(2 wafers, 72.9 wafers/hour), its Digital Twin view received 418 real
+events over the WebSocket and showed a real exponential chamber
+pump-down curve, and a real benchmark measurement recorded
+`test_suite_wall_s: 4.45`, `fabtwin_throughput_wph: 59.20`,
+`fabtwin_peak_rss_kb: 4608` against commit `a8224a3`.
 
 ## 5. Outstanding failures
 
-**None in substance.** Two bugs were found and fixed during this phase's
-own verification (see §6) — neither survived to the final state.
+**None in substance.** Real bugs were found and fixed during this phase's
+own verification (see §6) — none survived to the final state. The
+`ci_local.sh` memory limitation (§11) is a known, carried-forward
+environment constraint with a documented workaround, not a failure in the
+work itself.
 
 ## 6. Real bugs found this phase, and how each was found
 
-* **`EquipmentController::load_wafer()` requires `IDLE` or `READY`; calling
-  it before `CmdInitialize` throws `std::logic_error`.** The first attempt
-  at the FabControl qualification scenario called `load_wafer()` before
-  `submit(CmdInitialize, ...)`, expecting a refused `submit_start()` as the
-  "refused command" demo moment — modeled on `fabcontrol_demo`'s own
-  scripted scenario, but misread: that demo's refused-start step relies on
-  `submit_start()`'s own WaferPresent-interlock refusal (an ordinary,
-  auditable `CommandResult`), never on calling `load_wafer()` early.
-  Found by actually running it and reading the real exception message
-  ("cannot load 'QUAL-WFR-01' into QUAL-01: it is OFFLINE, not IDLE or
-  READY"), then reading `controller.cpp`'s `load_wafer()`/`submit_start()`
-  bodies directly to understand the real precondition rather than
-  guessing from the header doc's prose. Fixed by reordering: initialize →
-  reach READY → attempt `submit_start()` without a loaded wafer (refused,
-  for real) → `load_wafer()` → `submit_start()` again (accepted).
-* **`fabcrypt_demo --combined-log` (and `fabsim_unified_demo --out`) need
-  their output directory to already exist.** `NdjsonFileSink` does not
-  create missing parent directories (the same finding from Phase 5,
-  confirmed again here in a new binary). Fixed in
-  `scripts/integrated_demo.sh` with an explicit `mkdir -p` before the
-  FabCrypt step, matching the existing `mkdir -p "${OUT_DIR}"` at the top
-  for the rest.
+* **Vite's default file watcher does not reliably see changes written
+  through the Windows filesystem path to a file on this WSL2 VM's
+  Windows-mounted drive.** Found by editing `DigitalTwin.tsx` to fix the
+  legend-overlap issue below, reloading the dev server's page, and seeing
+  the *old* rendering — confirmed by checking the saved file's content
+  directly (it had the fix) and the screenshot's file mtime (freshly
+  written), ruling out a stale-screenshot explanation before concluding
+  the dev server itself was serving stale code. Fixed with
+  `server.watch.usePolling` in `vite.config.ts` (a real, durable fix, not
+  a one-off workaround) and confirmed by restarting the dev server and
+  re-running the same browser check, which then showed the real fix.
+* **`subprocess.run([sys.executable, "scripts/record_benchmark.py", ...])`
+  and an in-process `unittest.mock.patch.object(record_benchmark,
+  "HISTORY_PATH", ...)` do not interact: a child process never sees an
+  in-process monkeypatch.** The first version of
+  `RealBenchmarkRecordingTests` patched `HISTORY_PATH` to a temp file and
+  asserted on it, but the real subprocess wrote to the *real* (unpatched)
+  path, so the test read back nothing and failed with a 500. Found by
+  reading the actual error (`BenchmarkError: record_benchmark.py succeeded
+  but wrote no history entry` surfaced as the 500's detail) rather than
+  assuming the backend itself was broken, then reasoning through process
+  isolation to find the real cause. Fixed by saving and restoring the real
+  (gitignored) history file around that one test instead of patching.
+* **`EquipmentController.load_wafer()` requires `IDLE`/`READY`.** Not a new
+  bug this phase (it's Phase 6's own controller), but hit again while
+  designing the Digital Twin chart: the first version of a manual
+  end-to-end check attempted to read sensor data before the chamber
+  reached a state that reports it, producing an empty chart. Not a code
+  bug — reordering the manual check (wait for real telemetry first)
+  resolved it; mentioned here only because it is the same class of
+  "understand the real state machine before assuming a client-side bug"
+  lesson as Phase 6's own similar finding.
+* **The Digital Twin chart's legend showed four equipment ids
+  (`ETCH-01`, `LL-01`, `LL-02`, `ROBOT-01`) when only chambers report
+  `chamber_pressure`, overlapping the x-axis label.** A real, if minor,
+  bug: loadlocks and the robot never add a key for themselves to the
+  pressure series, so charting every equipment id charted three
+  permanently-empty, visually cluttering legend entries. Fixed by
+  deriving the chart's own equipment-id list from the pressure series'
+  actual keys, not from every equipment that has ever published telemetry.
 
 ## 7. Current limitations
 
 In rough order of how much they would matter to a reviewer:
 
-1. **`ClusterTool` ↔ FabControl command-surface wiring remains undone.**
-   Now precisely scoped (see §3): the two command moments that map cleanly
-   (pumpdown-initiate, per-wafer start) could be rewired through one real
-   `EquipmentController` per chamber without touching transport, which
-   FabControl's model does not cover. A real next step, not an ambiguous
-   gap.
-2. **No GPU-Resident-Library-backed `CkksBackend`.** Surveyed read-only;
-   deferred — see
-   [ADR 0006](docs/DESIGN_DECISIONS/0006-openfhe-cpu-backend-for-fabcrypt.md).
-3. **WaferVision has no CUDA kernels.** The CPU path is complete and
-   tested.
-4. **FabPredict has no regime-awareness**, and is not facility-aware
-   either (by design this phase — see §3's `split_integrated_log.py`
-   note): it matches ground truth by `equipment_id` alone, which is only
-   safe here because the two simulated facilities are filtered apart
-   before FabPredict ever sees them.
-5. **No consumer for `maintenance.alert` or `analytics.encrypted_request`
-   outside their own producers.**
-6. **`scripts/ci_local.sh` cannot currently run as one invocation on this
-   machine** — see §11. Every check it performs was verified individually
-   this phase (§4), but the convenience of "one command, everything green"
-   is temporarily lost until either more memory is available or the script
-   is restructured to run its heaviest steps with a smaller footprint.
-7. **CI has never executed on GitHub.** `no-dependency-build` and
+1. **5 of the dashboard's 8 named views are not built**: wafer inspection,
+   predictive maintenance, equipment control, encrypted analytics, system
+   health. Honestly absent, not faked (§3).
+2. **No GPU kernel optimization.** Needs real CUDA kernels to measure a
+   genuine before/after against; WaferVision's CUDA kernels do not exist
+   yet. Not attempted, consistent with this project's rule against
+   unearned GPU claims.
+3. **`ClusterTool` ↔ FabControl command-surface wiring remains undone**
+   (carried from Phase 6, precisely scoped there).
+4. **No GPU-Resident-Library-backed `CkksBackend`** (carried from Phase 5;
+   ADR 0006).
+5. **WaferVision has no CUDA kernels** (carried from Phase 3; also item 2
+   above's actual blocker).
+6. **No automated frontend test suite.** The frontend was verified with a
+   real headless-browser pass this phase, but that pass is not wired into
+   CI or checked in as a reusable test — doing so (Playwright or similar,
+   as an actual project dependency with a committed test file) is real,
+   scoped future work, not done here.
+7. **`scripts/ci_local.sh` still cannot run as one invocation** on this
+   machine (§11) — every check was verified individually again this phase.
+8. **No consumer for `maintenance.alert` or `analytics.encrypted_request`**
+   outside their own producers (carried from Phase 6).
+9. **CI has never executed on GitHub.** `no-dependency-build` and
    `secret-scan` genuinely cannot run locally.
-8. **No CUDA code anywhere**, so no GPU results and no GPU benchmarks.
-9. **No sanitizer run.** ASan/UBSan/Valgrind have not been used.
-10. **The two simulated facilities in `fabsim_unified_demo` are sequential
-    within one process, not concurrent.** `ClusterTool::step_once()` exists
-    precisely so a future version could interleave them (true
-    simultaneous multi-facility simulation); this phase's binary calls
-    `run()` (blocking) once per facility instead, which is simpler and
-    still satisfies "multiple facilities... one run... one log" but is
-    not literally concurrent.
+10. **No sanitizer run.** ASan/UBSan/Valgrind have not been used.
 11. The physical models are uncalibrated and the rate law is
     phenomenological. Documented thoroughly; still worth restating.
-12. WaferVision's classifier and FabPredict's detectors are both
-    classical/statistical with no learned component.
 
 ## 8. Next concrete tasks
 
-In order. Phase 7 is optimization and dashboard.
+In order. Phase 8 is release prep, but the dashboard's remaining scope is
+the more concrete immediate task.
 
 1. **Push to GitHub and let CI run.** `gh` is not installed on this
-   machine — see §10 for the exact steps. Expect `fabsim_unified_demo` and
-   the "integrated pipeline" CI check to work fine on a runner without
-   OpenFHE (FabCrypt simply does not build there, same graceful
-   degradation as CUDA/OpenMP; the "integrated pipeline" check itself
-   SKIPs if `fabcrypt_demo` was not built).
-2. **Decide on `ClusterTool` ↔ FabControl command-surface wiring (now
-   precisely scoped, see §3/§7), WaferVision CUDA kernels, FabPredict
-   regime-awareness, and a GPU-Resident-Library FabCrypt backend.** Four
-   real, scoped, deferred items — pick an order.
-3. **Investigate `scripts/ci_local.sh`'s memory footprint properly** (see
-   §11) rather than continuing to work around it per-session: either
-   confirm it is genuinely a host/agent-environment constraint outside
-   this repository's control, or find the actual peak-memory step (most
-   likely clang-tidy's AST analysis over OpenFHE's headers, or three
-   sequential full `-Werror` rebuild+ctest passes with no memory released
-   between them) and restructure `ci_local.sh` to avoid it, rather than
-   relying on `FABSIM_CI_JOBS` alone.
-4. **Phase 7 — optimization and dashboard.** React + TypeScript frontend,
-   FastAPI backend, WebSocket telemetry, benchmark history.
+   machine — see §10. Expect the "dashboard backend unit tests" job to
+   PASS (fastapi/uvicorn/httpx now pinned in `pyproject.toml`'s
+   `dependencies`/`dev` groups and installed in the `python-lint` CI job).
+2. **Build the remaining 5 dashboard views**, each genuinely wired to real
+   backend behaviour — not stubs. Wafer Inspection and Equipment Control
+   have the most existing real data to show (WaferVision's
+   `inspection.result`/`defect.statistics` events, FabControl's
+   `equipment.state_change` events) and are the natural next two.
+3. **Decide on `ClusterTool` ↔ FabControl command-surface wiring, a
+   GPU-Resident-Library FabCrypt backend, FabPredict regime-awareness, and
+   WaferVision CUDA kernels** (carried forward; WaferVision's CUDA kernels
+   are now also a prerequisite for genuine GPU kernel optimization
+   numbers, giving them more weight in whatever ordering is chosen).
+4. **Investigate `scripts/ci_local.sh`'s memory footprint properly**
+   (carried from Phase 6, still unresolved — this phase added more total
+   check volume, which only makes the eventual investigation more
+   valuable, not less).
+5. **Phase 8 — release prep** once the above settle.
 
 ## 9. Exact build and test commands
 
@@ -298,62 +293,53 @@ filesystem, so from a Windows shell everything is prefixed:
 wsl -d Ubuntu -- bash -lc 'cd /mnt/c/Users/samca/FabSim-Lab && <command>'
 ```
 
-**Use `-lc` (a login shell), not `-c`** — `cargo` only ends up on `PATH`
-through a login shell. **`git add -A` any new files before running
-`scripts/format.sh`, `scripts/tidy.sh`, or `scripts/check_docs.py`** — all
-three silently skip untracked files via `git ls-files` scoping. **A
-`;`-separated multi-statement string as one quoted `wsl -lc` argument
-corrupts `$?` and variables referenced after the first `;`** — use a single
-command or a standalone `.sh` file. **If `scripts/ci_local.sh` (even with
-`FABSIM_CI_JOBS=4`) gets killed for low memory, do not keep retrying the
-same monolithic invocation** — run its pieces individually instead (exact
-commands in §4 above); each one completes cleanly on its own.
+**Use `-lc` (a login shell), not `-c`.** **`git add -A` any new files
+before running `scripts/format.sh`, `scripts/tidy.sh`, or
+`scripts/check_docs.py`.** **A `;`-separated multi-statement string as one
+quoted `wsl -lc` argument corrupts `$?`.** **If `scripts/ci_local.sh` gets
+killed for low memory, verify its pieces individually instead of
+retrying.** **Start long-running servers (uvicorn, vite) with the
+harness's own background-task tracking, not manual `nohup ... & disown`**
+— confirmed this phase that a manually-backgrounded, disowned process
+does not reliably survive past the end of the WSL invocation that started
+it (the vite dev server died silently between tool calls more than once
+this way), while the harness's tracked background tasks do.
 
 From inside WSL (or on any Linux machine), from the repository root:
 
 ```bash
-# C++ build and test
+# C++ build and test (unchanged this phase)
 scripts/build.sh
 scripts/run_tests.sh
-FABSIM_CI_JOBS=4 scripts/ci_local.sh   # see §11; may need to run in pieces (§4)
-scripts/ci_local.sh --list
+FABSIM_CI_JOBS=4 scripts/ci_local.sh   # may need to run in pieces, see §4/§11
 
-# the demonstrations
-scripts/demo.sh                             # FabTwin
-build/bin/fabcontrol_demo                   # FabControl
-build/bin/wafervision_demo --config projects/fabtwin/config/two_chamber_etch.json \
-                           --out runs/wafervision_demo.ndjson
+# the demonstrations (unchanged this phase)
+scripts/demo.sh
+scripts/integrated_demo.sh
 
-# FabPredict
-build/bin/fabtwin_sim --config projects/fabtwin/config/faults_demo.json \
-    --out runs/faults.ndjson --manifest runs/faults.manifest.json
-PYTHONPATH=projects/fabpredict/src python3 -m fabpredict evaluate \
-    --log runs/faults.ndjson --manifest runs/faults.manifest.json \
-    --out runs/fabpredict_alerts.ndjson
+# dashboard backend
+python3 -m pip install fastapi==0.135.1 uvicorn==0.41.0 httpx==0.28.1
+cd dashboard/backend
+python3 -m uvicorn app.main:app --reload --port 8000     # in its own terminal
+PYTHONPATH=. python3 -m unittest discover -s tests -p "test_*.py"
 
-# FabCrypt
-build/bin/wafervision_demo --config projects/fabtwin/config/two_chamber_etch.json \
-    --set facility_id=FAB-A --out runs/fabcrypt_facility_a.ndjson
-build/bin/wafervision_demo --config projects/fabtwin/config/two_chamber_etch.json \
-    --set facility_id=FAB-B --set run.seed=7 --out runs/fabcrypt_facility_b.ndjson
-build/bin/fabcrypt_demo --facility-log runs/fabcrypt_facility_a.ndjson \
-    --facility-log runs/fabcrypt_facility_b.ndjson --out runs/fabcrypt
+# dashboard frontend (separate terminal, backend must already be running)
+cd dashboard/frontend
+npm install
+npm run dev            # http://localhost:5173, proxies /api to :8000
+npm run build           # tsc -b && vite build
+npm run lint             # oxlint
 
-# Unified integration (Phase 6) -- the single command
-scripts/integrated_demo.sh                                   # faults_demo.json by default
-scripts/integrated_demo.sh projects/fabtwin/config/smoke.json  # fast, no faults
+# benchmark history
+python3 scripts/record_benchmark.py [label]   # needs build/bin/fabtwin_sim built
 
 # checks
-python3 tests/test_schema_conformance.py                        # runs fabtwin_sim, validates every event
-python3 tests/test_schema_conformance.py runs/integrated/events.ndjson runs/integrated/fabcrypt/events.ndjson
-python3 tests/test_cross_language_transitions.py                # FabControl's Rust oracle; needs cargo
 python3 scripts/check_docs.py
 scripts/format.sh --check
-scripts/tidy.sh <file>...   # target specific files if the full sweep is too heavy
-
-# optional tooling
-python3 -m pip install clang-format==19.1.7 clang-tidy==19.1.0 jsonschema==4.23.0 \
-                       ruff==0.8.4 mypy==1.14.0 numpy==2.4.4
+python3 -m ruff check scripts tests projects/fabpredict dashboard/backend
+python3 -m ruff format --check scripts tests projects/fabpredict dashboard/backend
+python3 -m mypy scripts tests projects/fabpredict/src projects/fabpredict/tests \
+    dashboard/backend/app dashboard/backend/tests
 ```
 
 ## 10. Publishing to GitHub
@@ -362,42 +348,28 @@ python3 -m pip install clang-format==19.1.7 clang-tidy==19.1.0 jsonschema==4.23.
 and nothing has been pushed.
 
 ```bash
-# 1. Create a PUBLIC repository named FabSim-Lab on github.com, empty,
-#    with no README, .gitignore or licence (this repository has all three).
 cd /c/Users/samca/FabSim-Lab
 git remote add origin https://github.com/samfrazerdutton/FabSim-Lab.git
 git push -u origin main
-# 2. Watch the first CI run. Expect failures only in the two jobs that have
-#    never executed locally (no-dependency-build, secret-scan). FabCrypt's
-#    build and the "integrated pipeline" check are expected to be SKIPPED
-#    there (no OpenFHE on the runner), not failed.
 ```
 
-Or install `gh` and use it:
-
-```bash
-winget install --id GitHub.cli
-gh auth login
-gh repo create FabSim-Lab --public --source=. --remote=origin --push
-```
-
-Nothing in the repository contains a credential, key or token.
+Or install `gh` and use it (`winget install --id GitHub.cli`, `gh auth
+login`, `gh repo create FabSim-Lab --public --source=. --remote=origin
+--push`). Nothing in the repository contains a credential, key or token.
 
 ## 11. Environment findings worth keeping
 
 | Finding | Consequence |
 |---|---|
 | Windows host has **no usable C++ toolchain** | WSL Ubuntu 24.04 is the reference build environment ([ADR 0001](docs/DESIGN_DECISIONS/0001-wsl-is-the-reference-build-environment.md)) |
-| `sudo` in WSL **requires a password** | forced [ADR 0002](docs/DESIGN_DECISIONS/0002-no-third-party-cpp-dependencies.md); dev tools installed via `pip` instead |
-| **`cargo` is in WSL, but only through a login shell** (`bash -lc`, not `bash -c`) | `scripts/ci_local.sh` sources `~/.cargo/env` directly so this stops mattering for that script |
 | **`git ls-files`-scoped tooling silently skips untracked new files** | always `git add -A` new work before running `format.sh`/`tidy.sh`/`check_docs.py` |
-| **A harness-specific quirk**: a `;`-separated multi-statement string as one quoted `wsl -lc` argument corrupts `$?` and variables referenced after the first `;` | never trust an embedded `; echo $?`; use a single command or a standalone `.sh` file |
-| `nvcc` 13.2 is at `/usr/local/cuda-13.2` in WSL and **on PATH** | CUDA development is possible, in WSL, targeting sm_75 |
-| **OpenFHE is installed under `/usr/local` in WSL**, and this build is silently GPU-shadow-accelerated unless `OPENFHE_GPU=0` is set first | `OpenfheBackend`'s constructor sets this unconditionally (Phase 5) |
-| **OpenFHE's `HEStd_128_classic` default refuses ring dimension 8192 at multiplicative depth ≥ 1**; its CKKS batch size must be 0 or a power of two | handled in `OpenfheBackend`/callers; see ADR 0006 |
-| **This WSL2 VM is capped at 11GB RAM** (`.wslconfig`: `memory=11GB`) | established in Phase 5 |
-| **`scripts/ci_local.sh` got killed for low memory even at `FABSIM_CI_JOBS=4` and `=2`, with WSL's own `free -h` showing 9-10GB available immediately after each kill** — new this phase, and notably different from Phase 5's finding: the previous fix (reduce build parallelism) was not sufficient this time once `integration`'s own compile and a real multi-facility "integrated pipeline" run were added to the suite's total weight. That WSL shows ample free memory immediately after the kill suggests the limiting resource is NOT the WSL VM's own 11GB budget but something at the host/agent-environment level this session cannot directly introspect | every check `ci_local.sh` would run was instead verified individually, in smaller pieces, each of which completed cleanly (exact commands in §4) -- a real, reproducible workaround, even though the root cause is not fully diagnosed. Next session: try `FABSIM_CI_JOBS=1`, or splitting `ci_local.sh` itself into independently-invokable stages, before assuming the constraint is unfixable |
-| EquipmentController **never calls `request_vent()` or `release_wafer()`** (confirmed by reading `controller.cpp` directly this phase) | `docs/ARCHITECTURE.md`'s "Integration seams" table previously overclaimed otherwise; fixed this phase. Relevant to anyone considering the `ClusterTool` ↔ FabControl wiring in §8 |
+| **A harness-specific quirk**: a `;`-separated multi-statement string as one quoted `wsl -lc` argument corrupts `$?` | use a single command or a standalone `.sh` file |
+| **This WSL2 VM is capped at 11GB RAM** and `scripts/ci_local.sh` has been killed for low memory as a full invocation since Phase 5, even at reduced `FABSIM_CI_JOBS` | every check verified individually each phase since; root cause (host-level vs. WSL-level memory pressure) still not fully diagnosed — see Phase 6's handover and §8 item 4 |
+| OpenFHE is installed under `/usr/local` in WSL, silently GPU-shadow-accelerated unless `OPENFHE_GPU=0` is set first; its `HEStd_128_classic` default refuses ring dimension 8192 at multiplicative depth ≥ 1 | handled in `OpenfheBackend`; see ADR 0006 |
+| **`fastapi==0.135.1`, `uvicorn==0.41.0`, `httpx==0.28.1` were already installed** in this WSL Python before this phase pinned them in `pyproject.toml` | confirmed before depending on them, the same discipline Phase 4 applied to numpy |
+| **Node v22.22.1 / npm 10.9.4 are installed, with working internet access** (confirmed: `npm create vite`, `npm install`, Playwright's browser download all succeeded) | the dashboard frontend was genuinely buildable this phase, not blocked on tooling |
+| **Vite's file watcher does not reliably see changes written through the Windows path to a file on this WSL2 VM's Windows-mounted drive** | `dashboard/frontend/vite.config.ts` turns on `server.watch.usePolling`; restart the dev server after any config change (polling itself is not retroactive) |
+| **A manually-backgrounded (`nohup ... & disown`) process does not reliably survive past the end of the `wsl -d Ubuntu -- bash -lc` invocation that started it** -- confirmed directly: the frontend dev server died silently between tool calls more than once this way, while a backend `uvicorn` process survived (inconsistent, not to be relied on either way) | use the harness's own background-task tracking (`run_in_background: true`) for any server that needs to outlive one command, never manual `nohup`/`disown` |
 | GPU clocks **cannot be locked under WSL2** | any GPU benchmark must use interleaved paired comparison and report spread |
 
 ---
@@ -407,11 +379,8 @@ Nothing in the repository contains a credential, key or token.
 If any statement here disagrees with the code, **the code is right and this
 file is stale.** `scripts/check_docs.py` verifies documented test counts
 against what the binaries report and that the README status table matches
-which project directories have source. It does **not** currently check
-anything about `projects/fabpredict`'s own Python test count (that count
-lives outside `scripts/run_tests.sh`'s C++-suite tally by design — see
-`projects/fabpredict/README.md`'s own test table instead). Run
-`scripts/run_tests.sh` and `python3 scripts/check_docs.py` first, and if
-`scripts/ci_local.sh` cannot run as one invocation, verify its pieces
-individually (§4) rather than skipping verification — and trust that over
-this document either way.
+which project directories have source. It does **not** check the
+dashboard's own test count or the frontend's build/lint status — run
+`PYTHONPATH=dashboard/backend python3 -m unittest discover -s
+dashboard/backend/tests` and `cd dashboard/frontend && npm run build &&
+npm run lint` directly and trust their output over this document.
