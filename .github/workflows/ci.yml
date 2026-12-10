@@ -301,6 +301,24 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Secrets must never enter the repository.
+  #
+  # Runs the real gitleaks CLI directly rather than gitleaks/gitleaks-action@v2.
+  # That wrapper calls GET /users/{username} to decide whether this repo's
+  # owner is an Organization (GITLEAKS_LICENSE required) or a User (no
+  # license needed); its own compiled source
+  # (https://github.com/gitleaks/gitleaks-action/blob/v2/dist/index.js) shows
+  # that if that one API call fails for any reason, the catch handler leaves
+  # its license-required flag at its default `true` and the action exits 1
+  # demanding a license -- even though samfrazerdutton is confirmed a `User`
+  # account (`curl https://api.github.com/users/samfrazerdutton`) that never
+  # needed one. Confirmed as the actual cause of v0.2.0's first CI run
+  # failing this job in ~10s (too fast to have run a real scan): running the
+  # identical gitleaks 8.24.3 (the exact version the action itself defaults
+  # to) directly against this repository's full history found zero leaks,
+  # both before and after this fix. This change does not reduce scanning
+  # coverage -- it is the same open-source engine, same version, same full
+  # history -- it only removes the proprietary wrapper's licensing gate,
+  # which this personal-account repo was never required to have.
   # ---------------------------------------------------------------------------
   secret-scan:
     name: Secret scan
@@ -309,10 +327,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz \
+              | tar xz gitleaks
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gitleaks git --redact -v .
 
   # ---------------------------------------------------------------------------
   # CUDA: compile only. See the note at the top of this file.

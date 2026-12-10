@@ -44,6 +44,41 @@ if [ "$#" -gt 0 ]; then
   FILES=("$@")
 else
   mapfile -t FILES < <(git ls-files 'shared/src/*.cpp' 'projects/*/src/*.cpp')
+
+  # Some projects (currently only FabCrypt) have an optional dependency
+  # (OpenFHE) their own CMakeLists.txt gracefully skips when absent, the
+  # same way CUDA and OpenMP are detected-not-assumed elsewhere in this
+  # build. On a machine without it, those targets are never added, so
+  # their sources have no entry in build/compile_commands.json -- and
+  # linting a file with no real compile flags doesn't check this
+  # project's code, it just reports a synthesized "header not found"
+  # error. Confirmed directly: this was the actual cause of CI's
+  # "clang-tidy and clang-format" job failing on a GitHub-hosted runner
+  # with no OpenFHE installed, not a real diagnostic. Skip only files the
+  # configured build does not actually compile here, rather than silently
+  # swallowing every other missing-dependency case the same way the build
+  # itself already does.
+  if [ -f build/compile_commands.json ]; then
+    mapfile -t COMPILED < <(python3 -c '
+import json
+db = json.load(open("build/compile_commands.json", encoding="utf-8"))
+print("\n".join(sorted({e["file"] for e in db})))
+')
+    KEPT=()
+    for f in "${FILES[@]}"; do
+      abs="${REPO_ROOT}/${f}"
+      found=0
+      for c in "${COMPILED[@]}"; do
+        if [ "${c}" = "${abs}" ]; then found=1; break; fi
+      done
+      if [ "${found}" -eq 1 ]; then
+        KEPT+=("${f}")
+      else
+        echo "tidy.sh: skipping ${f} -- not in build/compile_commands.json (an optional dependency this build does not have is probably why; see scripts/tidy.sh)" >&2
+      fi
+    done
+    FILES=("${KEPT[@]}")
+  fi
 fi
 
 if [ "${#FILES[@]}" -eq 0 ]; then
