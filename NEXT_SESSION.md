@@ -6,6 +6,119 @@ broken, and what to do next.
 
 ---
 
+## 0. Publication status — 2026-12-10 (verified, dated)
+
+**FabSim-Lab is now published on GitHub.** Everything below was independently
+verified (`git ls-remote`, the GitHub REST API, and a real CI run watched to
+completion), not assumed from a prior report.
+
+* **Remote**: `git@github.com:samfrazerdutton/FabSim-Lab.git` (origin). The
+  repository existed but was completely empty (zero refs) before this
+  publication — confirmed by `git ls-remote` returning nothing and `git
+  fetch origin` fetching nothing, so publishing it was a pure "new branch"
+  push with no history to reconcile, no divergence, and no risk of
+  overwriting anything.
+* **Published branch**: `main`.
+* **Original release commit**: `ee12cf8e04f12246b8190d046c753aef011bb22e`
+  (Phase 8: release prep). Published, unmodified, still exactly what `git
+  tag -n1 v0.2.0` and `git rev-parse v0.2.0^{commit}` report.
+* **Published tag**: `v0.2.0` (annotated tag object
+  `142bb44c0b2502b44d21ef80a8bf8e0694e7e3ca`, pointing at the commit above).
+  **Never moved, never force-pushed, never rewritten.**
+* **First CI run** (triggered by the initial push): workflow `CI`, run id
+  `48440997777`, commit `ee12cf8e04f12246b8190d046c753aef011bb22e`,
+  **conclusion: failure** — 10/12 jobs passed; 2 failed:
+  * **`clang-tidy and clang-format`** — the `clang-tidy` step specifically
+    (`clang-format` passes locally with the identical pinned 19.1.7).
+    **Exact cause, confirmed by direct local reproduction** (not guessed):
+    `scripts/tidy.sh`'s full-sweep file discovery (`git ls-files
+    'projects/*/src/*.cpp'`) unconditionally includes FabCrypt's sources,
+    but FabCrypt's own `CMakeLists.txt` gracefully skips itself when its
+    optional dependency (OpenFHE) is absent — which a GitHub-hosted
+    `ubuntu-latest` runner's build never has. FabCrypt's files therefore
+    have zero entries in `build/compile_commands.json` there, and
+    clang-tidy, given no real compile flags, reports a hard `file not
+    found` error for FabCrypt's own headers — which `tidy.sh`'s own
+    (correct) output-parsing logic reports as a finding. Reproduced exactly
+    by simulating a no-OpenFHE compile database locally.
+  * **`Secret scan`** — **classification: unresolved by raw-log inspection,
+    but strong direct evidence of a false failure, not a real secret.**
+    GitHub's job-log download API returned `403 Must have admin rights to
+    Repository` for this session (no `gh`, no token available), so the
+    *exact* line GitHub's own log printed was never read. Instead: the
+    identical `gitleaks` binary version the action itself defaults to
+    (`8.24.3`, confirmed by reading `gitleaks-action@v2`'s own compiled
+    `dist/index.js`) was run directly against this repository's full
+    10-commit history, both before and after the fix — **"no leaks
+    found," zero findings, both times.** Reading that same compiled
+    source also found the actual failure mechanism: the action calls `GET
+    /users/{username}` to decide whether a `GITLEAKS_LICENSE` is required
+    (Organization accounts) or not (User accounts), and its `.catch()`
+    handler leaves that requirement flag at its default `true` if the call
+    fails for *any* reason, rather than resolving it to `false`. `curl
+    https://api.github.com/users/samfrazerdutton` confirms the account
+    type is `"User"`, so no license was ever actually required. The job's
+    real observed duration (~10s, per the task that reported this) is
+    consistent with this fast API-check-then-exit path, not a real
+    multi-second history scan. No genuine credential, revoked credential,
+    test fixture, or placeholder was found anywhere in history.
+* **Repair commit**: `b8dc8c55dbf8612fc629926099d80b40f20170fe` ("CI
+  repair: fix two real failures from v0.2.0's first GitHub Actions run"),
+  pushed normally (fast-forward, `ee12cf8..b8dc8c5`) to `main` *after*
+  `v0.2.0` was tagged and published — the tag itself was never touched,
+  moved, or re-pointed. Two targeted changes only, no application code:
+  * `.github/workflows/ci.yml`: the `secret-scan` job now runs the real
+    `gitleaks` CLI directly (pinned `8.24.3`, same version, same
+    full-history scan, same pass/fail exit-code semantics) instead of
+    `gitleaks/gitleaks-action@v2`, removing the proprietary wrapper's
+    broken licensing-check path without reducing scanning coverage at
+    all.
+  * `scripts/tidy.sh`: the full-sweep file list is now filtered against
+    `build/compile_commands.json`, skipping (with a clear, printed reason)
+    only files the *configured* build does not actually compile — the
+    same detected-not-assumed discipline CUDA and OpenMP already get
+    elsewhere in this build. A normal run with OpenFHE present still
+    checks all 28 translation units with zero change in behavior,
+    confirmed by direct comparison before/after.
+* **Second CI run** (triggered by the repair push): workflow `CI`, run id
+  `48456993551`, commit `b8dc8c55dbf8612fc629926099d80b40f20170fe`,
+  **conclusion: success — 12/12 jobs passing**, confirmed by polling the
+  run to a `completed` status and reading its real per-job breakdown, not
+  assumed from the push succeeding.
+* **GitHub release for `v0.2.0`**: **not created.** Confirmed no release
+  exists yet (`GET /repos/.../releases/tags/v0.2.0` → `404`). No
+  authenticated tool capable of creating one is available this session:
+  `gh` is not installed (confirmed again), no `GITHUB_TOKEN`/PAT is present
+  in the environment, and the working SSH key only authenticates Git
+  protocol operations (clone/fetch/push), not the GitHub REST/GraphQL API
+  that release creation needs. Complete release notes (overview,
+  implemented functionality, integration achievements, verified testing,
+  known limitations, build instructions — derived from `CHANGELOG.md`'s own
+  `[0.2.0]` entry, not rewritten or embellished) are ready for manual
+  publication at **Releases → Draft a new release → tag `v0.2.0`** on
+  GitHub; ask for them again if the file used to stage them is no longer
+  present.
+* **Node.js 20 deprecation warnings** noted in the original CI run: recorded
+  here as seen, not investigated further and not acted on — no specific
+  actionable detail (which exact actions, which replacement version) was
+  available without raw log access, and the task scope was the two actual
+  job failures, not a workflow modernization pass. A real next step if
+  anyone picks this up: check which `actions/*` steps in `ci.yml` still
+  specify a Node 20 runtime and whether a newer major version is a safe,
+  tested bump.
+* **`CHANGELOG.md`'s `[0.2.0]` entry was deliberately left unchanged** — it
+  is the historical record of what was true *at the tag*, and the two CI
+  findings above happened *after* tagging. They are recorded here instead,
+  per the same discipline this project already applies everywhere else:
+  the code (and now the publication history) is the source of truth, not
+  a retroactively tidied narrative.
+
+**Outstanding after this work**: none known. Working tree is clean,
+`v0.2.0` points at its original commit, `main` is green on GitHub, no
+release page exists yet (manual step, notes ready above).
+
+---
+
 ## 1. Current phase
 
 **Phase 8 (release prep) complete for this milestone: tagged `v0.2.0`.**
