@@ -26,7 +26,7 @@ builds, executes and has tests that pass.
 | — | **Shared foundation** | ✅ **working** | 8 JSON Schemas, dependency-free C++ JSON/RNG/config/logging/event bus/SHA-256. 6 test suites. |
 | — | **Unified integration** (Phase 6) | ✅ **working** | One process, one event bus, one combined log: two simulated facilities (FabTwin + WaferVision each) plus a real FabControl-driven qualification chamber, then FabPredict (per facility) and FabCrypt (straight from the combined log) as a single command, `scripts/integrated_demo.sh`. See below. |
 | — | **Unified dashboard** | ⚠️ **partially working** | FastAPI backend (real runs, real WebSocket telemetry, real benchmark history) and a React + TypeScript frontend with 3 of 8 named views wired to live data; the other 5 are honestly absent, not faked. See below. |
-| — | CI | ⚠️ **written, never executed** | Ten jobs configured. Every job whose checks can run on the dev machine passes via `scripts/ci_local.sh`, clang-tidy, the Rust differential oracle and Python lint/types included; two (the bare-container build, the secret scan) have **not** been exercised because the repo has no remote yet. |
+| — | CI | ✅ **running on GitHub, 12/12 jobs passing** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml): C++ build/test (gcc Release, gcc Debug, clang Release), CUDA compile (sm_75, no execution), clang-tidy/clang-format, Python lint/types, the Rust differential oracle, schema conformance, determinism, docs checks, a bare-container build, and a gitleaks secret scan — all genuinely green on the current commit, not merely configured. See [Actions](https://github.com/samfrazerdutton/FabSim-Lab/actions). |
 
 **Total: 22 C++ test suites, 327 cases, 0 failures.** Verify with
 `scripts/run_tests.sh`. Python test suites live outside that C++-only tally:
@@ -616,14 +616,25 @@ and an unused lambda capture.
   PASS  schema-conformance (real events)
   PASS  determinism (two processes, identical logs)
   PASS  clang-format (pinned 19.1.7)
+  PASS  clang-tidy (pinned 19.1.0)
   PASS  docs (links, required files, declared counts)
+  PASS  ruff check / ruff format / mypy
+  PASS  fabpredict unit tests
+  PASS  dashboard backend unit tests
+  PASS  cross-language (C++ vs Rust transition table)
   PASS  demo smoke configuration runs
+  PASS  integrated pipeline (Phase 6)
 ```
 
-**CI itself has never executed**, because the repository has no remote yet. The
-four jobs that cannot run locally — the bare-container build, clang-tidy,
-ruff/mypy, and the secret scan — are unexercised, and
-[`NEXT_SESSION.md`](NEXT_SESSION.md) says so and makes pushing the first task.
+**CI runs on GitHub and is green.** `.github/workflows/ci.yml` has executed
+successfully on `main` — 12/12 jobs passing as of the current commit (see
+[Actions](https://github.com/samfrazerdutton/FabSim-Lab/actions)). Exactly
+two of those jobs cannot be exercised through `scripts/ci_local.sh` on this
+dev machine: the bare-container build (needs a clean container with nothing
+but a compiler and CMake) and the gitleaks secret scan (not wired into
+`ci_local.sh` as a standing local check, though it has been run manually
+against this repository's full history and found zero leaks — see
+`NEXT_SESSION.md`'s publication-status entry). Both pass on GitHub itself.
 
 **No CUDA execution tests have run yet** — there is no CUDA code yet. When there
 is, GPU tests will be marked as requiring local or self-hosted hardware, because
