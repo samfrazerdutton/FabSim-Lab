@@ -28,7 +28,7 @@ builds, executes and has tests that pass.
 | — | **Unified dashboard** | ⚠️ **partially working** | FastAPI backend (real runs, real WebSocket telemetry, real benchmark history) and a React + TypeScript frontend with 3 of 8 named views wired to live data; the other 5 are honestly absent, not faked. See below. |
 | — | CI | ✅ **running on GitHub, 12/12 jobs passing** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml): C++ build/test (gcc Release, gcc Debug, clang Release), CUDA compile (sm_75, no execution), clang-tidy/clang-format, Python lint/types, the Rust differential oracle, schema conformance, determinism, docs checks, a bare-container build, and a gitleaks secret scan — all genuinely green on the current commit, not merely configured. See [Actions](https://github.com/samfrazerdutton/FabSim-Lab/actions). |
 
-**Total: 22 C++ test suites, 327 cases, 0 failures.** Verify with
+**Total: 23 C++ test suites, 333 cases, 0 failures.** Verify with
 `scripts/run_tests.sh`. Python test suites live outside that C++-only tally:
 FabPredict's own 7 suites / 44 test methods, and the dashboard backend's 16
 test cases (`dashboard/backend/README.md`).
@@ -154,7 +154,7 @@ git clone https://github.com/samfrazerdutton/FabSim-Lab.git
 cd FabSim-Lab
 
 scripts/build.sh                 # configure + build, Release, CPU-only
-scripts/run_tests.sh             # 22 suites, 327 cases
+scripts/run_tests.sh             # 23 suites, 333 cases
 scripts/demo.sh                  # the demonstration
 ```
 

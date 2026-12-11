@@ -6,7 +6,163 @@ broken, and what to do next.
 
 ---
 
-## 0. Publication status — 2026-12-10 (verified, dated)
+## 0. FabTwin fault-recovery validation milestone — 2026-12-11 (verified, dated)
+
+This session's work, in order:
+
+1. **README CI-status correction.** The status table and a second block
+   further down both still claimed CI was "written but never executed"
+   / "has no remote yet" — stale from before §0.1's publication below.
+   Verified the *actual* current state via the GitHub REST API
+   (`GET /repos/.../actions/runs` and `.../jobs`) before writing anything:
+   CI is green, 12/12 jobs passing on the current `main` commit. Rewrote
+   both blocks to say so, with the real job list and an `Actions` link.
+   Committed as `8f0f569`
+   ("docs: correct README to reflect that CI now runs green on GitHub"),
+   pushed `f8377bf..8f0f569` to `main`.
+2. **v0.2.0 GitHub Release and repo description/topics**: still blocked,
+   confirmed again — no `gh`, no token, no authenticated write path
+   available this session. Unchanged from §0.1; notes remain ready for
+   manual publication.
+3. **FabTwin architecture audit** (read-only, no changes): confirmed by
+   direct source inspection — not by trusting any README — that FabTwin
+   was *already* a mature implementation before this session: a
+   `Sensor` model with noise/bias/resolution/staleness
+   (`fabtwin/sensor.hpp`), a `PiController` with anti-windup correctly
+   reasoned for negative-gain loops (`fabtwin/controller.hpp`), a
+   `Chamber` that closes two real PI loops (pressure via throttle valve,
+   temperature via heater) and applies faults to *model parameters*, never
+   directly to telemetry (`Chamber::apply_faults`,
+   `fabtwin/chamber.cpp:438-476`), and a deliberate separation between the
+   chamber's own hard equipment limits (`check_limits()` →
+   `ChamberPhase::Faulted`) and FabControl's separate recovery policy (the
+   chamber's own header comment: "Recovery is FabControl's decision, not
+   the chamber's"). The one genuinely missing piece, matching this
+   project's own Part 4 validation requirement, was a standalone
+   *quantitative* fault-containment / interlock-trip experiment with real
+   measured numbers — not a new fundamental capability.
+4. **Implemented**: the fault-recovery validation experiment.
+   * `fabtwin::run_fault_recovery_experiment()` — new library function in
+     `fabtwin_core` (`include/fabtwin/fault_recovery_experiment.hpp`,
+     `src/fault_recovery_experiment.cpp`), following this project's own
+     core-library-plus-thin-binary convention
+     (`projects/fabtwin/CMakeLists.txt`'s own header comment) so the demo
+     binary and the test suite drive exactly the same code. One chamber
+     settles into steady `Processing`, one acute (`FaultProfile::Step`)
+     fault is injected, and the chamber is stepped forward until either a
+     real `ChamberPhase::Faulted` transition or a fixed observation window
+     elapses.
+   * `fabtwin_fault_recovery_demo` (thin `main()`, `src/fault_recovery_demo.cpp`)
+     prints a 24-scenario sweep across 5 fault kinds.
+   * `tests/test_fault_recovery.cpp` — new suite, `fabtwin.fault_recovery`,
+     6 cases, added to `projects/fabtwin/CMakeLists.txt`'s test loop and
+     `fabtwin_core`'s source list.
+   * `docs/FAULT_RECOVERY_VALIDATION.md` — full methodology and the real
+     measured results (below).
+5. **What was actually measured** (seed 20261211, 300s observation
+   window, 24 real simulation runs — not fabricated, not asserted in
+   advance which outcome a scenario would produce):
+   * `chamber_leak` (0.1-5.0 Pa·m³/s added leak, against a ~0.338 Pa·m³/s
+     process flow): all 6 magnitudes absorbed; at 5.0 (~15x process flow)
+     the throttle valve saturates (`max_valve=1.000`) and the pressure
+     loop reports itself saturated — the documented early-warning
+     signature, well before the 13.3 Pa hard limit (manually checked via
+     the governing throughput equation: $P_{ss}\approx7.1$ Pa at that
+     magnitude).
+   * `throttle_oscillation` (0.1-0.49 valve amplitude, clamp ceiling 0.5):
+     all 5 magnitudes absorbed; pressure loop reports saturated from the
+     smallest magnitude tested onward.
+   * `mfc_calibration_drift` and `heater_degradation` (fractional capability
+     reductions): all 8 magnitudes absorbed — a genuine **structural**
+     finding (confirmed by reading the fault's exact sign/direction in
+     `apply_faults()` and reasoning through the steady-state equations in
+     `docs/MODELS.md`), not a sweep-range mistake: a *reduction* in
+     delivered gas or heat can only ever pull pressure/temperature *down*
+     towards setpoint, never push it over an upper-bound limit. The heater
+     case does show real actuator saturation (driven to its 5000 W clamp
+     from magnitude 0.4 onward) — the controller visibly fighting the
+     fault without tripping, which is itself a meaningful result.
+   * `match_network_degradation` (additive residual RF reflection,
+     baseline 0.01, limit 0.30) — added deliberately as a 5th fault kind,
+     specifically because its sign makes a real threshold crossing
+     physically plausible, to avoid a validation sweep that only ever
+     shows "absorbed": magnitudes 0.1/0.2/0.29 absorbed; **0.35 and 0.5
+     genuinely TRIPPED** `max_reflected_power_fraction`, at t=0.75s and
+     t=0.35s respectively — a real `ChamberPhase::Faulted` transition that
+     aborted the running recipe, located empirically between 0.29 and
+     0.35, not assumed.
+6. **Tests executed, exact results**:
+   * New suite: `build/bin/test_fabtwin_fault_recovery` — **6 case(s), 0
+     failed, 0 assertion failure(s)**, including a direct
+     seed-determinism check.
+   * Full existing FabTwin suite re-run after the refactor (regression
+     check): `models` 46, `controller` 11, `chamber` 23, `tool` 24,
+     `determinism` 8 — **all 0 failed**, identical to pre-refactor.
+   * Full repo-wide `scripts/run_tests.sh`: **23 suites, 333 cases, 0
+     failed, 0 assertion failures.**
+   * Refactor regression check: `fabtwin_fault_recovery_demo`'s output
+     diffed byte-for-byte against the pre-refactor captured run —
+     **identical**, confirming moving the experiment logic into
+     `fabtwin_core` changed no behavior.
+   * `clang-tidy` (pinned 19.1.0): 0 issues on the new `src/` files
+     (`fault_recovery_experiment.cpp`, `fault_recovery_demo.cpp`); the new
+     test file's 18 findings are the same `FABSIM_TEST` macro-driven
+     `misc-use-anonymous-namespace` / `cppcoreguidelines-avoid-non-const-global-variables`
+     pattern already present in every existing test file in the repo
+     (confirmed directly: `test_chamber.cpp` alone has 69 identical
+     findings) — not a regression, and consistent with `scripts/tidy.sh`'s
+     own glob (`projects/*/src/*.cpp`) deliberately excluding `tests/` from
+     what CI's clang-tidy job checks.
+   * `clang-format` (pinned 19.1.7): all 4 new/modified fault-recovery
+     files pass `--dry-run -Werror` after one in-place `-i` pass; the
+     repo's own `scripts/format.sh --check` (which only walks
+     `git ls-files`-tracked files) still reports all 78 previously-tracked
+     files correctly formatted.
+   * `scripts/ci_local.sh` (full local CI equivalent,
+     `FABSIM_CI_JOBS=4` to respect this machine's WSL2 11GB RAM cap): run
+     after this milestone's changes — see its own output for the exact
+     per-job result before trusting this bullet further than the specific
+     suites enumerated above.
+7. **A real documentation-tooling gap found and fixed, not a cosmetic
+   change.** `scripts/check_docs.py`'s case-count check matches any "N
+   cases" claim in *every* markdown file against the current measured
+   total — including `CHANGELOG.md`'s already-tagged `[0.2.0]` entry,
+   which is a frozen historical record of what that release actually
+   contained, deliberately never edited again (see §0.1's last bullet).
+   Before this session, the real suite count and that frozen claim
+   happened to still agree (22 suites, case total of 327); adding this
+   milestone's new suite broke that coincidence, surfacing the gap:
+   `check_docs.py` had no way to distinguish a frozen historical claim
+   from a live one. Fixed by making `check_case_counts` stop reading
+   `CHANGELOG.md`'s text at its first version-tagged header (`## [x.y.z]`
+   — anything *not* `[Unreleased]`), so tagged release entries are exempt
+   and `[Unreleased]` plus every other document stays checked against
+   current reality. Updated the 6 live docs that had drifted (`README.md`
+   ×2, `CONTRIBUTING.md`, `projects/fabtwin/README.md`,
+   `docs/BENCHMARKS.md`, `docs/HARDWARE_REQUIREMENTS.md`) to the real
+   23 suites / 333 cases, re-measuring the benchmark docs' paired timing
+   claim for real (5 runs: 3.88/3.89/3.92/3.93/4.07 s → median 3.92 s)
+   rather than relabelling the count next to a now-stale number.
+   `CHANGELOG.md`'s `[0.2.0]` entry itself: **untouched**, still reads a
+   case count of 327, exactly as released. `python3 scripts/check_docs.py` now passes
+   clean (142 checks, OK) with the real current counts.
+8. **Documentation updated**: `projects/fabtwin/README.md` (new test-suite
+   table row, new "Quantitative fault-containment / interlock validation"
+   section linking the new doc), `docs/FAULT_RECOVERY_VALIDATION.md` (new),
+   `CHANGELOG.md`'s `[Unreleased]` section (new — the file had none before;
+   `[0.2.0]` itself untouched), this file.
+9. **Commits**: see `git log` for the exact hashes created this session;
+   this file was written from the real build/test output above, not from
+   memory of what was intended.
+
+**Outstanding after this work**: see §9 (next milestone) below — dashboard
+integration and a polished end-to-end demonstration (Parts 5/6 of this
+session's governing brief) are the next FabTwin milestones, deliberately
+not attempted in this same milestone.
+
+---
+
+## 0.1. Publication status — 2026-12-10 (verified, dated)
 
 **FabSim-Lab is now published on GitHub.** Everything below was independently
 verified (`git ls-remote`, the GitHub REST API, and a real CI run watched to

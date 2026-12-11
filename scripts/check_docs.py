@@ -199,13 +199,25 @@ def check_case_counts(report: Report) -> None:
     print(f"  measured {total} test cases across {len(counts)} suite(s)")
 
     # Any "N cases" or "N test cases" claim in a committed document must match
-    # the real total or a real per-suite count.
+    # the real total or a real per-suite count -- except inside a CHANGELOG.md
+    # entry already tagged with a version (e.g. "## [0.2.0] -- 2026-12-09"),
+    # which is a frozen historical record of what that release actually
+    # contained when it shipped, verified at the time and never edited again
+    # (see the file's own header comment). Only "## [Unreleased]" and
+    # everything else stays live and checked against current reality.
+    tagged_release_header = re.compile(r"^##\s+\[\d")
     allowed = {total} | set(counts.values())
     pattern = re.compile(r"\b(\d{2,4})\s+(?:test\s+)?cases\b")
     for path in markdown_files():
         if ".git" in path.parts:
             continue
         text = path.read_text(encoding="utf-8")
+        if path.name == "CHANGELOG.md":
+            lines = text.splitlines()
+            for i, line in enumerate(lines):
+                if tagged_release_header.match(line):
+                    text = "\n".join(lines[:i])
+                    break
         for match in pattern.finditer(text):
             claimed = int(match.group(1))
             report.check(
