@@ -5,6 +5,25 @@ what works right now; this file is the record of what each tagged version
 actually contained, verified by running it, not copied from a plan. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+* **FabTwin** — quantitative fault-containment / interlock-trip validation:
+  `fabtwin_fault_recovery_demo` and the new `fabtwin.fault_recovery` test
+  suite (6 cases) settle a chamber into steady processing, inject one acute
+  fault at a swept severity, and measure — from the chamber's own simulated
+  physics, never hardcoded — whether the control loop contains it or the
+  equipment's hard-limit interlock genuinely trips. 24 real measured
+  scenarios across 5 fault kinds; results, methodology, and the one
+  structural finding (two fault kinds that physically cannot trip an
+  upper-bound limit) are in
+  [`projects/fabtwin/docs/FAULT_RECOVERY_VALIDATION.md`](projects/fabtwin/docs/FAULT_RECOVERY_VALIDATION.md).
+  The experiment itself was extracted into `fabtwin_core`
+  (`fabtwin::run_fault_recovery_experiment`) so the demo binary and the test
+  suite drive exactly the same code, matching this project's existing
+  library-plus-thin-binary convention.
+
 ## [0.2.0] — 2026-12-09
 
 Five of eight planned applications working end to end, plus a unified

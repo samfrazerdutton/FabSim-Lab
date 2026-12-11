@@ -10,6 +10,7 @@ add_library(fabtwin_core STATIC
     src/chamber.cpp
     src/robot.cpp
     src/tool.cpp
+    src/fault_recovery_experiment.cpp
 )
 
 target_include_directories(fabtwin_core PUBLIC
@@ -25,6 +26,11 @@ target_link_libraries(fabtwin_core
 add_executable(fabtwin_sim src/main.cpp)
 target_link_libraries(fabtwin_sim PRIVATE fabtwin_core fabsim_warnings)
 
+# Quantitative fault-containment / interlock validation -- see the file's own
+# header comment for the methodology.
+add_executable(fabtwin_fault_recovery_demo src/fault_recovery_demo.cpp)
+target_link_libraries(fabtwin_fault_recovery_demo PRIVATE fabtwin_core fabsim_warnings)
+
 # Config files are read at runtime by path; expose the directory so the tests
 # and the binary can find the shipped examples without a relative-path walk.
 target_compile_definitions(fabtwin_core PUBLIC
@@ -32,7 +38,7 @@ target_compile_definitions(fabtwin_core PUBLIC
 )
 
 if(FABSIM_BUILD_TESTS)
-    foreach(t models controller chamber tool determinism)
+    foreach(t models controller chamber tool determinism fault_recovery)
         add_executable(test_fabtwin_${t} tests/test_${t}.cpp)
         target_link_libraries(test_fabtwin_${t} PRIVATE fabtwin_core fabsim_warnings)
         add_test(NAME fabtwin.${t} COMMAND test_fabtwin_${t})

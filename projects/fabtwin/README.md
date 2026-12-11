@@ -22,7 +22,7 @@ produces.
 
 ```bash
 scripts/build.sh                 # CPU-only Release build, no dependencies
-scripts/run_tests.sh             # 22 suites, 327 cases
+scripts/run_tests.sh             # 23 suites, 333 cases
 scripts/demo.sh                  # healthy lot, then the same lot with faults
 ```
 
@@ -341,6 +341,7 @@ scripts/run_tests.sh
 | `fabtwin.chamber` | 23 | recipes, limits, telemetry conformance, fault propagation |
 | `fabtwin.tool` | 24 | config validation, lot execution, lifecycle, scheduling |
 | `fabtwin.determinism` | 8 | byte-level reproducibility and replay fidelity |
+| `fabtwin.fault_recovery` | 6 | quantitative fault-containment / interlock-trip validation (below) |
 
 The physics tests assert against **governing relations, not remembered output**:
 steady state equals $Q/S$ from the throughput equation; the thermal step
@@ -368,6 +369,35 @@ regression test:
   so it saturated permanently and the temperature loop had no authority at all
   — it only *looked* fine because the saturated equilibrium happened to land
   near the setpoint.
+
+### Quantitative fault-containment / interlock validation
+
+A fault catalog and a controller are not, by themselves, evidence that the
+controller does anything — that has to be measured. `fabtwin_fault_recovery_demo`
+settles one chamber into steady processing, injects a single acute fault at
+one of several severities, and reports — from the chamber's own simulated
+physics, never asserted in advance — whether the control loop contained it or
+the equipment's hard-limit interlock genuinely tripped (a real
+`ChamberPhase::Faulted` transition that aborts the recipe, not a logged
+warning):
+
+```bash
+cmake --build build --target fabtwin_fault_recovery_demo
+build/bin/fabtwin_fault_recovery_demo
+```
+
+24 real measured scenarios across 5 fault kinds: a chamber leak at up to ~15×
+process gas flow and a hunting throttle valve are both absorbed, with the
+pressure loop's own saturation flag as the genuine early-warning signature; an
+MFC calibration drift and a degraded heater are both absorbed for a
+structural reason specific to each (a reduction in delivered capability
+cannot push an upper-bound limit over its ceiling) rather than a weak sweep,
+with the heater visibly saturating its 5000 W clamp fighting the fault; and a
+degrading RF matching network is the one fault family that genuinely trips
+`max_reflected_power_fraction`, with the real threshold located empirically
+between additive magnitudes of 0.29 (absorbed) and 0.35 (tripped at t=0.75s).
+Full numbers, methodology, and why each magnitude range was chosen:
+[`docs/FAULT_RECOVERY_VALIDATION.md`](docs/FAULT_RECOVERY_VALIDATION.md).
 
 ---
 
