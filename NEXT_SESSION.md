@@ -155,6 +155,35 @@ This session's work, in order:
    this file was written from the real build/test output above, not from
    memory of what was intended.
 
+10. **A real bug, caught by CI, not by local testing.** This session's
+    first push of the milestone (`3e138ed`) only ever ran the full local
+    test suite against a Release build. GitHub's `C++ build and test (gcc,
+    Debug)` job came back `failure` on commit `270af3d` — `fabtwin.fault_recovery`
+    segfaulted. Reproduced locally with a real Debug build + `ctest
+    --output-on-failure`, then `gdb --batch -ex run -ex bt`: a genuine
+    dangling-pointer bug, not a flaky test. `Chamber::start_recipe()` stores
+    a non-owning raw pointer to its `Recipe` argument (`Chamber::recipe_`,
+    by design — `ClusterTool` already relies on this, keeping its own
+    `Recipe` alive for its lifetime), and the experiment's
+    `build_settled_chamber()` helper built its soak `Recipe` as a local
+    variable, started it, and returned — leaving the chamber holding a
+    pointer into an already-destroyed stack frame. Release's freed stack
+    memory happened to survive long enough that this never crashed there;
+    Debug's different stack layout crashed it immediately, on the very
+    first scenario. Fixed (commit `7c14fa5`) by keeping the recipe alive in
+    `run_fault_recovery_experiment()`'s own stack frame for the whole
+    experiment. Re-verified: Debug `ctest -R fabtwin.fault_recovery` passes
+    (was `SIGSEGV`); demo output re-diffed byte-identical in both Release
+    and Debug against the original captured sweep; GitHub Actions run
+    `48749472893` on commit `7c14fa5` is **12/12 jobs passing**, gcc Debug
+    included. Recorded in `projects/fabtwin/README.md`'s own "Bugs this
+    caught" section, matching this project's existing convention for real
+    findings. The lesson: this session's own local verification loop was
+    Release-only and would not have caught this; the project's actual CI
+    matrix (which this session did not run end-to-end locally, for the
+    documented WSL2 memory-ceiling reason above) is what caught a real
+    defect that local testing missed.
+
 **Outstanding after this work**: see §9 (next milestone) below — dashboard
 integration and a polished end-to-end demonstration (Parts 5/6 of this
 session's governing brief) are the next FabTwin milestones, deliberately

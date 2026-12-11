@@ -369,6 +369,15 @@ regression test:
   so it saturated permanently and the temperature loop had no authority at all
   — it only *looked* fine because the saturated equilibrium happened to land
   near the setpoint.
+* The **fault-recovery validation harness held a dangling pointer to its own
+  recipe**: `Chamber::start_recipe` stores a non-owning pointer to its
+  `Recipe` argument by design (matching how `ClusterTool` already uses it),
+  and a helper built that `Recipe` as a local variable, started it, and
+  returned — leaving the chamber referencing an already-destroyed stack
+  frame. A Release build's freed stack memory happened to survive long enough
+  to never crash; GitHub's `gcc, Debug` CI job caught the real bug the local
+  Release-only build never would have. Now fixed by keeping the recipe alive
+  in the experiment's own scope for its whole run.
 
 ### Quantitative fault-containment / interlock validation
 
