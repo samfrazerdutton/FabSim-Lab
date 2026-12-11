@@ -11,10 +11,40 @@ namespace fabtwin {
 
 namespace {
 
-// Builds one chamber, pumps it down, starts a long soak step, and steps it
-// forward to a settled Processing baseline. Returns the chamber ready for a
-// fault to be injected at the sim_time_s it reports.
-std::unique_ptr<Chamber> build_settled_chamber(const fabsim::Rng& rng, double& sim_time_s) {
+// Chamber::start_recipe() stores a non-owning pointer to its Recipe argument
+// (see Chamber::recipe_, fabtwin/chamber.hpp) -- it does not copy it. The
+// Recipe this returns must therefore outlive every chamber->step() call made
+// against the chamber it was started on, which is why
+// run_fault_recovery_experiment() keeps it alive in its own stack frame for
+// the whole experiment rather than letting it live only inside
+// build_settled_chamber().
+Recipe make_soak_recipe() {
+    Recipe recipe;
+    recipe.id = "validation_soak";
+    recipe.target_thickness_nm = 1.0e6;  // deliberately unreachable: this step must never
+    recipe.spec_thickness_tolerance_pct =
+        90.0;  // "complete" on its own during the observation window
+    recipe.spec_nonuniformity_pct = 90.0;
+    RecipeStep step;
+    step.name = "soak";
+    step.duration_s = 1200.0;  // long enough to hold through baseline + fault + observation
+    step.pressure_target_pa =
+        2.67;  // ~20 mTorr, the same operating point two_chamber_etch.json uses
+    step.gas_flow_sccm = 200.0;
+    step.rf_power_w = 1500.0;
+    step.chuck_setpoint_k = 338.15;  // 65 degC
+    step.he_pressure_pa = 1333.0;
+    step.plasma_on = true;
+    step.max_stabilize_s = 60.0;
+    recipe.steps.push_back(step);
+    return recipe;
+}
+
+// Builds one chamber, pumps it down, starts the given (caller-owned) soak
+// recipe, and steps forward to a settled Processing baseline. Returns the
+// chamber ready for a fault to be injected at the sim_time_s it reports.
+std::unique_ptr<Chamber> build_settled_chamber(const fabsim::Rng& rng, const Recipe& recipe,
+                                               double& sim_time_s) {
     ChamberConfig cfg;
     cfg.equipment_id = "ETCH-01";
     auto chamber = std::make_unique<Chamber>(cfg, rng);
@@ -35,24 +65,6 @@ std::unique_ptr<Chamber> build_settled_chamber(const fabsim::Rng& rng, double& s
             "fault_recovery_experiment: pump-down did not complete within budget");
     }
 
-    Recipe recipe;
-    recipe.id = "validation_soak";
-    recipe.target_thickness_nm = 1.0e6;  // deliberately unreachable: this step must never
-    recipe.spec_thickness_tolerance_pct =
-        90.0;  // "complete" on its own during the observation window
-    recipe.spec_nonuniformity_pct = 90.0;
-    RecipeStep step;
-    step.name = "soak";
-    step.duration_s = 1200.0;  // long enough to hold through baseline + fault + observation
-    step.pressure_target_pa =
-        2.67;  // ~20 mTorr, the same operating point two_chamber_etch.json uses
-    step.gas_flow_sccm = 200.0;
-    step.rf_power_w = 1500.0;
-    step.chuck_setpoint_k = 338.15;  // 65 degC
-    step.he_pressure_pa = 1333.0;
-    step.plasma_on = true;
-    step.max_stabilize_s = 60.0;
-    recipe.steps.push_back(step);
     chamber->start_recipe(recipe, "VALIDATION-W1");
 
     const double processing_wait_budget_s = 200.0;
@@ -84,7 +96,8 @@ FaultRecoveryResult run_fault_recovery_experiment(FaultKind kind, const std::str
                                                   double observation_window_s) {
     fabsim::Rng rng(seed);
     double sim_time_s = 0.0;
-    auto chamber = build_settled_chamber(rng, sim_time_s);
+    const Recipe recipe = make_soak_recipe();
+    auto chamber = build_settled_chamber(rng, recipe, sim_time_s);
 
     FaultInjector faults;
     FaultSpec spec;
